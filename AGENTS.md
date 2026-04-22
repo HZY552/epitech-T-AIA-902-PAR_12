@@ -57,7 +57,7 @@
 - `Config` dataclass with save/load JSON, optimized defaults
 - `main.py` CLI with argparse, 2 modes (user / time-limited)
 
-### Part 2 - Tabular Q-Learning 🔲 TODO
+### Part 2 - Tabular Q-Learning 🔲 DEV
 
 - Implement `src/agents/q_learning.py`
 - Epsilon-greedy exploration with decay
