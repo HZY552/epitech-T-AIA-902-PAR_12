@@ -1,7 +1,7 @@
 import argparse
 import sys
 
-from src.agents import RandomAgent
+from src.agents import RandomAgent, QLearningAgent
 from src.environment import TaxiEnvironment
 from src.training import Trainer
 from src.utils import Config
@@ -48,6 +48,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=3,
         help="Number of episodes to display after evaluation (default: 3)",
     )
+    parser.add_argument(
+        "--save-model",
+        type=str,
+        help="Path to save the trained model/Q-table",
+    )
+    parser.add_argument(
+        "--load-model",
+        type=str,
+        help="Path to load a pre-trained model/Q-table",
+    )
 
     # User-mode hyperparameters
     user_group = parser.add_argument_group("User mode hyperparameters")
@@ -93,9 +103,15 @@ def create_agent(config: Config, state_size: int, action_size: int):
     if config.algorithm == "random":
         return RandomAgent(state_size, action_size)
     elif config.algorithm == "q-learning":
-        # Will be implemented in Part 2
-        print("Error: Q-Learning agent not yet implemented. Use --algorithm random.")
-        sys.exit(1)
+        return QLearningAgent(
+            state_size,
+            action_size,
+            learning_rate=config.learning_rate,
+            discount_factor=config.discount_factor,
+            epsilon=config.epsilon,
+            epsilon_decay=config.epsilon_decay,
+            epsilon_min=config.epsilon_min,
+        )
     elif config.algorithm == "dqn":
         # Will be implemented in Part 3
         print("Error: DQN agent not yet implemented. Use --algorithm random.")
@@ -136,18 +152,49 @@ def main():
     agent = create_agent(config, state_size, action_size)
     trainer = Trainer(agent, max_steps_per_episode=config.max_steps_per_episode)
 
+    # Load model if specified
+    if args.load_model:
+        print(f"\n[*] Loading model from {args.load_model}...")
+        try:
+            agent.load(args.load_model)
+        except FileNotFoundError:
+            print(f"Error: Model file not found at {args.load_model}")
+            sys.exit(1)
+
     # Training phase
-    print(f"\n[1/3] Training {agent.name} for {config.train_episodes} episodes...")
-    train_results = trainer.train(config.train_episodes, verbose=config.verbose)
-    Trainer.print_results(train_results, label=f"Training Results - {agent.name}")
+    if config.train_episodes > 0:
+        print(f"\n[1/3] Training {agent.name} for {config.train_episodes} episodes...")
+        train_results = trainer.train(config.train_episodes, verbose=config.verbose)
+        Trainer.print_results(train_results, label=f"Training Results - {agent.name}")
+
+        # Save model if specified
+        if args.save_model:
+            print(f"\n[*] Saving model to {args.save_model}...")
+            agent.save(args.save_model)
+    else:
+        print("\n[1/3] Skipping training phase (--train-episodes 0).")
 
     # Evaluation phase
     print(f"\n[2/3] Evaluating {agent.name} for {config.test_episodes} episodes...")
+    
+    # Disable exploration for evaluation
+    old_epsilon = getattr(agent, "epsilon", 0)
+    if hasattr(agent, "epsilon"):
+        agent.epsilon = 0
+
     eval_results = trainer.evaluate(config.test_episodes, verbose=config.verbose)
     Trainer.print_results(eval_results, label=f"Evaluation Results - {agent.name}")
 
+    # Restore epsilon for display/potential further use
+    if hasattr(agent, "epsilon"):
+        agent.epsilon = old_epsilon
+
     # Display random episodes
     print(f"\n[3/3] Displaying {config.display_episodes} random episodes...")
+    
+    # Also disable exploration for display
+    if hasattr(agent, "epsilon"):
+        agent.epsilon = 0
     for i in range(config.display_episodes):
         print(f"\n--- Episode {i + 1}/{config.display_episodes} ---")
         Trainer.display_episode(agent, max_steps=config.max_steps_per_episode)
