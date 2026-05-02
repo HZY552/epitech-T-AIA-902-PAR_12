@@ -171,7 +171,27 @@ Pour comparer, on a aussi testé un **reward shaping potentiel** basé sur la di
 
 Le shaping accélère donc la convergence d'un facteur ~2 sur le nombre d'épisodes nécessaires. Pour le benchmark final à 5 000 épisodes les deux modes convergent vers la même politique, ce qui confirme l'admissibilité du shaping.
 
-### 4.4 Recherche en grille des hyperparamètres
+### 4.4 Démarche d'optimisation incrémentale
+
+Le sujet insiste : « *the most important benchmark is the one you got with your first non-optimized algorithm. Start from here and then make improvements.* » Voici la trajectoire effective de notre projet :
+
+| Étape | Configuration                                              | Reward (eval) | Steps  | Réussite | Commentaire                                              |
+| ----- | ---------------------------------------------------------- | ------------- | ------ | -------- | -------------------------------------------------------- |
+| 0     | **Brute-force aléatoire** (Random Agent)                   | -784          | 199    | 0 %      | Baseline « first non-optimized » exigée par le sujet     |
+| 1     | Q-Learning naïf (α = 0,1, γ = 0,99, 5000 ep, défauts)      | +8,13         | 12,87  | 100 %    | Saut massif : tabular suffit, le problème est résolu     |
+| 2     | Q-Learning + α = 0,3 (grid search, 2000 ep)                | +8,22         | 12,78  | 100 %    | Convergence 2,5× plus rapide à qualité égale             |
+| 3     | Q-Learning + reward shaping (Manhattan, 2000 ep)           | -4,03 vs -41,5 (default) | 23,8 vs 57,5 | 94 % vs 76 % | Convergence accélérée, politique optimale préservée |
+| 4     | DQN (PyTorch, ROCm, 5000 ep)                               | +7,49         | 13,51  | 100 %    | Même qualité que tabular, mais 70× plus lent à entraîner |
+| 5     | Bonus : env 2 passagers (57 600 états, Q-Learning 50k ep) | +20,25        | 21,75  | 100 %    | Approche tabular reste valide à 100× la taille d'état    |
+
+**Leçons** :
+
+- L'algorithme de base (Q-Learning tabular) est suffisant ; il n'y a pas eu besoin de switch vers une famille plus riche.
+- Les gains d'optimisation ont porté sur la **vitesse de convergence** plutôt que sur la qualité finale (qui plafonne au plafond théorique de Taxi-v3 dès l'étape 1).
+- L'ajout du DQN (étape 4) a été instructif **par la négative** : il valide que la complexité supplémentaire n'apporte rien sur ce problème.
+- L'extension bonus (étape 5) confirme que le pipeline mis en place se généralise sans refactoring lourd.
+
+### 4.5 Recherche en grille des hyperparamètres
 
 Une recherche en grille `(α, γ)` sur `α ∈ {0,05; 0,1; 0,3; 0,5}` × `γ ∈ {0,9; 0,95; 0,99}` (Q-Learning, 2 000 épisodes, voir `src/benchmarking/grid_search.py`) confirme que :
 
@@ -262,7 +282,24 @@ Tous les artefacts (CSV, JSON, figures PNG) sont reproductibles via :
 python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 100
 ```
 
-## 9. Annexes
+## 9. Vérifications par rapport au sujet
+
+| Exigence (PDF Epitech v 1.4)                                              | Implémentation                                              |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Solve Taxi-v3 with optimized model-free episodic learning                  | 5 algorithmes implémentés (`src/agents/`)                   |
+| User mode + time-limited mode                                              | `--mode user|time-limited`                                  |
+| Train + test episodes entered by user                                      | `--train-episodes`, `--test-episodes` (requis CLI)          |
+| Time-limited reduces steps **in a given time**                             | `--time-budget SECONDES` (arrêt anticipé)                   |
+| Output mean time + mean rewards                                            | `Trainer.print_results` (sortie standard)                   |
+| Display random episodes                                                    | `--display N` + `--render-mode {auto,human,ansi}`           |
+| Benchmark with as many metrics as possible                                 | reward/steps mean+median+std, success rate, ms/ep, wall     |
+| Several parameters and rewards definition                                  | `epsilon_decay` sweep + grid `(α,γ)` + reward shaping       |
+| Naive bruteforce comparison                                                | `RandomAgent`                                               |
+| Document with commentaries / optimization strategy / graphics / arrays     | `report/RAPPORT.md` + `results/*.png` + tables              |
+| Other comparison algorithms (Q-Learning vs DQN)                            | Random vs Q-Learning vs SARSA vs MC vs DQN                  |
+| Bonus : 2 passengers, 4 locations each                                     | `TaxiMultiEnv` (57 600 états)                               |
+
+## 10. Annexes
 
 ### Fichiers de résultats
 
