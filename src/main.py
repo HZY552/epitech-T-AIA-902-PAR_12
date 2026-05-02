@@ -1,7 +1,7 @@
 import argparse
 import sys
 
-from src.agents import RandomAgent, QLearningAgent
+from src.agents import RandomAgent, QLearningAgent, DQNAgent
 from src.environment import TaxiEnvironment
 from src.training import Trainer
 from src.utils import Config
@@ -67,6 +67,22 @@ def build_parser() -> argparse.ArgumentParser:
     user_group.add_argument("--epsilon-decay", type=float, help="Epsilon decay rate")
     user_group.add_argument("--epsilon-min", type=float, help="Minimum epsilon")
 
+    # DQN-specific hyperparameters
+    dqn_group = parser.add_argument_group("DQN hyperparameters")
+    dqn_group.add_argument("--dqn-lr", type=float, help="DQN learning rate (Adam)")
+    dqn_group.add_argument("--hidden-dim", type=int, help="Hidden layer dimension")
+    dqn_group.add_argument("--batch-size", type=int, help="Replay batch size")
+    dqn_group.add_argument("--buffer-size", type=int, help="Replay buffer capacity")
+    dqn_group.add_argument("--min-buffer", type=int, help="Min transitions before training")
+    dqn_group.add_argument("--target-update", type=int, help="Gradient steps between target sync")
+    dqn_group.add_argument("--train-freq", type=int, help="Gradient steps per env step")
+    dqn_group.add_argument(
+        "--device",
+        choices=["cuda", "cpu"],
+        default="cuda",
+        help="Torch device for DQN. Default: cuda (also covers ROCm/AMD via HIP).",
+    )
+
     return parser
 
 
@@ -95,6 +111,22 @@ def build_config(args: argparse.Namespace) -> Config:
     if args.epsilon_min is not None:
         config.epsilon_min = args.epsilon_min
 
+    if args.dqn_lr is not None:
+        config.dqn_learning_rate = args.dqn_lr
+    if args.hidden_dim is not None:
+        config.dqn_hidden_dim = args.hidden_dim
+    if args.batch_size is not None:
+        config.dqn_batch_size = args.batch_size
+    if args.buffer_size is not None:
+        config.dqn_buffer_size = args.buffer_size
+    if args.min_buffer is not None:
+        config.dqn_min_buffer = args.min_buffer
+    if args.target_update is not None:
+        config.dqn_target_update = args.target_update
+    if args.train_freq is not None:
+        config.dqn_train_freq = args.train_freq
+    config.device = args.device
+
     return config
 
 
@@ -113,9 +145,22 @@ def create_agent(config: Config, state_size: int, action_size: int):
             epsilon_min=config.epsilon_min,
         )
     elif config.algorithm == "dqn":
-        # Will be implemented in Part 3
-        print("Error: DQN agent not yet implemented. Use --algorithm random.")
-        sys.exit(1)
+        return DQNAgent(
+            state_size,
+            action_size,
+            learning_rate=config.dqn_learning_rate,
+            discount_factor=config.discount_factor,
+            epsilon=config.epsilon,
+            epsilon_decay=config.epsilon_decay,
+            epsilon_min=config.epsilon_min,
+            hidden_dim=config.dqn_hidden_dim,
+            batch_size=config.dqn_batch_size,
+            buffer_size=config.dqn_buffer_size,
+            min_buffer=config.dqn_min_buffer,
+            target_update=config.dqn_target_update,
+            train_freq=config.dqn_train_freq,
+            device=config.device,
+        )
     else:
         print(f"Error: Unknown algorithm '{config.algorithm}'")
         sys.exit(1)
@@ -135,11 +180,17 @@ def main():
     print(f"  Train ep.    : {config.train_episodes}")
     print(f"  Test ep.     : {config.test_episodes}")
     if config.mode == "user" and config.algorithm != "random":
-        print(f"  Learning rate: {config.learning_rate}")
+        lr = config.dqn_learning_rate if config.algorithm == "dqn" else config.learning_rate
+        print(f"  Learning rate: {lr}")
         print(f"  Gamma        : {config.discount_factor}")
         print(f"  Epsilon      : {config.epsilon}")
         print(f"  Eps decay    : {config.epsilon_decay}")
         print(f"  Eps min      : {config.epsilon_min}")
+        if config.algorithm == "dqn":
+            print(f"  Hidden dim   : {config.dqn_hidden_dim}")
+            print(f"  Batch size   : {config.dqn_batch_size}")
+            print(f"  Buffer size  : {config.dqn_buffer_size}")
+            print(f"  Target sync  : every {config.dqn_target_update} updates")
     print("=" * 50)
 
     # Setup environment to get state/action sizes
