@@ -80,6 +80,17 @@ python -m src.main --algorithm q-learning \
 # Désactiver l'affichage graphique des épisodes
 python -m src.main --algorithm random \
     --train-episodes 100 --test-episodes 20 --display 0
+
+# SARSA / Monte Carlo
+python -m src.main --algorithm sarsa --train-episodes 5000 --test-episodes 100 --display 0
+python -m src.main --algorithm monte-carlo --train-episodes 5000 --test-episodes 100 --display 0
+
+# DQN sur GPU (ROCm/AMD ou CUDA)
+python -m src.main --algorithm dqn --train-episodes 5000 --test-episodes 100 \
+    --display 0 --save-model models/dqn_taxi.pt
+
+# Benchmark complet (5 agents + sweep, ~15-20 min sur GPU) — produit results/*.png + summary.csv
+python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 100
 ```
 
 ### Principales options CLI
@@ -87,7 +98,7 @@ python -m src.main --algorithm random \
 | Option              | Description                                              |
 | ------------------- | -------------------------------------------------------- |
 | `--mode`            | `user` (réglage manuel) ou `time-limited` (préréglé)     |
-| `--algorithm`       | `random`, `q-learning`, `dqn`                            |
+| `--algorithm`       | `random`, `q-learning`, `sarsa`, `monte-carlo`, `dqn`    |
 | `--train-episodes`  | Nombre d'épisodes d'entraînement                         |
 | `--test-episodes`   | Nombre d'épisodes d'évaluation                           |
 | `--lr`              | Taux d'apprentissage (alpha)                             |
@@ -109,15 +120,18 @@ T-AIA-902-PAR_12/
 │   ├── agents/
 │   │   ├── base_agent.py           # Classe abstraite Agent
 │   │   ├── random_agent.py         # Baseline brute-force
-│   │   ├── q_learning.py           # Q-Learning tabulaire (TODO)
-│   │   └── dqn.py                  # Deep Q-Learning (TODO)
+│   │   ├── q_learning.py           # Q-Learning tabulaire
+│   │   ├── sarsa.py                # SARSA (TD on-policy)
+│   │   ├── monte_carlo.py          # Monte Carlo first-visit
+│   │   └── dqn.py                  # Deep Q-Learning (PyTorch, ROCm-ready)
 │   ├── environment/
 │   │   └── taxi_env.py             # Wrapper autour de Taxi-v3
 │   ├── training/
 │   │   └── trainer.py              # Boucles d'entraînement / évaluation
 │   ├── benchmarking/
-│   │   ├── metrics.py              # Calcul des métriques (TODO)
-│   │   └── visualizer.py           # Génération de graphiques (TODO)
+│   │   ├── metrics.py              # Stats par agent + lissage
+│   │   ├── visualizer.py           # Courbes / barres / heatmaps
+│   │   └── run_benchmark.py        # Orchestrateur multi-agents
 │   └── utils/
 │       └── config.py               # Gestion des hyperparamètres
 ├── models/                         # Q-tables et modèles entraînés
@@ -131,10 +145,10 @@ T-AIA-902-PAR_12/
 | #   | Algorithme                       | Statut     | Fichier                       |
 | --- | -------------------------------- | ---------- | ----------------------------- |
 | 1   | **Brute-force (Random Agent)**   | ✅ Terminé | `src/agents/random_agent.py`  |
-| 2   | **Q-Learning tabulaire**         | 🔲 En dev  | `src/agents/q_learning.py`    |
-| 3   | **Deep Q-Learning (DQN)**        | 🔲 À faire | `src/agents/dqn.py`           |
-| 4   | _(Optionnel)_ **SARSA**          | 🔲 À faire | —                             |
-| 5   | _(Optionnel)_ **Monte Carlo**    | 🔲 À faire | —                             |
+| 2   | **Q-Learning tabulaire**         | ✅ Terminé | `src/agents/q_learning.py`    |
+| 3   | **Deep Q-Learning (DQN)**        | ✅ Terminé | `src/agents/dqn.py`           |
+| 4   | **SARSA** (TD on-policy)         | ✅ Terminé | `src/agents/sarsa.py`         |
+| 5   | **Monte Carlo** (first-visit)    | ✅ Terminé | `src/agents/monte_carlo.py`   |
 
 ### Résultats de référence (Random Agent)
 
@@ -157,19 +171,33 @@ T-AIA-902-PAR_12/
 
 ## Métriques de benchmark
 
-- Récompense moyenne par épisode
-- Nombre moyen d'étapes par épisode
-- Temps moyen par épisode
-- Taux de réussite (%)
-- Courbe de convergence
-- Comparaison entre algorithmes (brute-force vs Q-Learning vs DQN)
+- Récompense moyenne / médiane / écart-type par épisode
+- Nombre moyen / médian d'étapes par épisode
+- Temps moyen par épisode (ms)
+- Taux de réussite (= % d'épisodes avec récompense > 0)
+- Courbe de convergence (moyenne glissante)
+- Comparaison cross-algorithmes (Random vs Q-Learning vs SARSA vs MC vs DQN)
+- Sensibilité à `epsilon_decay`
+
+### Résultats benchmark — 5000 épisodes train / 100 eval
+
+| Agent        | Reward moy. | Steps moy. | Réussite | Train wall (s) |
+| ------------ | ----------- | ---------- | -------- | -------------- |
+| Random       | -784,43     | 198,98     | 0 %      | 0,30           |
+| Q-Learning   | +8,13       | 12,87      | 100 %    | 6,45           |
+| SARSA        | +7,78       | 13,22      | 100 %    | 4,67           |
+| Monte Carlo  | -82,99      | 94,75      | 55 %     | 10,85          |
+| DQN          | +7,49       | 13,51      | 100 %    | 470,31         |
+
+> Q-Learning offre le meilleur rapport performance / coût d'entraînement. Voir `report/RAPPORT.md` pour la justification détaillée.
 
 ## Avancement
 
 - ✅ **Partie 1 — Setup + Brute-force** : structure du projet, classes de base, agent aléatoire, boucle d'entraînement, configuration JSON, CLI.
-- 🔲 **Partie 2 — Q-Learning tabulaire** : exploration epsilon-greedy avec décroissance, Q-table 500×6, sauvegarde/chargement (~ 20 étapes, ~ +8 de récompense attendus).
-- 🔲 **Partie 3 — Deep Q-Learning (DQN)** : réseau de neurones PyTorch, replay buffer, target network.
-- 🔲 **Partie 4 — Benchmarking + Rapport** : courbes de convergence, comparatifs, heatmaps, rédaction du rapport.
+- ✅ **Partie 2 — Q-Learning tabulaire** : exploration epsilon-greedy avec décroissance, Q-table 500×6, sauvegarde/chargement.
+- ✅ **Partie 3 — Deep Q-Learning (DQN)** : MLP PyTorch (128/128), replay buffer 50k, target network synchronisé toutes les 500 mises à jour, GPU AMD via ROCm.
+- ✅ **Partie 4 — Benchmarking** : `src/benchmarking/{metrics,visualizer,run_benchmark}.py` — courbes de convergence, comparatifs, heatmaps Q-table, sweep d'hyperparamètre.
+- ✅ **Bonus algorithmes** : SARSA (TD on-policy) et Monte Carlo first-visit ajoutés et intégrés au benchmark.
 
 Voir [`AGENTS.md`](./AGENTS.md) pour le détail technique de chaque agent.
 

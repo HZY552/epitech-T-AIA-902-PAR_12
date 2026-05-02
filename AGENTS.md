@@ -57,37 +57,37 @@
 - `Config` dataclass with save/load JSON, optimized defaults
 - `main.py` CLI with argparse, 2 modes (user / time-limited)
 
-### Part 2 - Tabular Q-Learning 🔲 DEV
+### Part 2 - Tabular Q-Learning ✅ DONE
 
-- Implement `src/agents/q_learning.py`
+- `src/agents/q_learning.py`
 - Epsilon-greedy exploration with decay
 - Q-table 500x6, save/load with pickle
-- Register in `main.py` CLI
-- Expected: ~20 steps, ~+8 reward after training
+- Registered in `main.py` CLI
 
-### Part 3 - Deep Q-Learning (DQN) 🔲 TODO
+### Part 3 - Deep Q-Learning (DQN) ✅ DONE
 
-- Implement `src/agents/dqn.py` with PyTorch
-- Replay buffer, target network
-- Register in `main.py` CLI
-- Compare performance against Q-Learning
+- `src/agents/dqn.py` with PyTorch
+- Replay buffer (50k), target network synced every 500 updates
+- One-hot state encoding (500-dim), 2-layer MLP (128/128), Adam + SmoothL1
+- `--device cuda` by default (covers ROCm/AMD via HIP)
+- Registered in `main.py` CLI
 
-### Part 4 - Benchmarking + Report 🔲 TODO
+### Part 4 - Benchmarking + Report ✅ DONE
 
-- Implement `src/benchmarking/metrics.py` and `visualizer.py`
-- Convergence curves, comparison charts, heatmaps
-- Generate report document with analysis and justifications
-- Benchmark: brute-force vs Q-Learning vs DQN
+- `src/benchmarking/metrics.py` (per-agent summary stats, success rate, smoothing helpers)
+- `src/benchmarking/visualizer.py` (convergence curves, eval comparison bars, reward distribution box plot, Q-table heatmaps, hparam sweep)
+- `src/benchmarking/run_benchmark.py` orchestrator → outputs `results/summary.csv`, `results/summary.json` and PNG figures
+- Bonus algorithms: `src/agents/sarsa.py`, `src/agents/monte_carlo.py` (first-visit MC)
 
 ## Implemented Algorithms
 
-| #   | Algorithm                      | Status  | File                         |
-| --- | ------------------------------ | ------- | ---------------------------- |
-| 1   | **Brute-force (Random Agent)** | ✅ Done | `src/agents/random_agent.py` |
-| 2   | **Tabular Q-Learning**         | 🔲 TODO | `src/agents/q_learning.py`   |
-| 3   | **Deep Q-Learning (DQN)**      | 🔲 TODO | `src/agents/dqn.py`          |
-| 4   | _(Optional)_ **SARSA**         | 🔲 TODO | -                            |
-| 5   | _(Optional)_ **Monte Carlo**   | 🔲 TODO | -                            |
+| #   | Algorithm                      | Status  | File                          |
+| --- | ------------------------------ | ------- | ----------------------------- |
+| 1   | **Brute-force (Random Agent)** | ✅ Done | `src/agents/random_agent.py`  |
+| 2   | **Tabular Q-Learning**         | ✅ Done | `src/agents/q_learning.py`    |
+| 3   | **Deep Q-Learning (DQN)**      | ✅ Done | `src/agents/dqn.py`           |
+| 4   | **SARSA** (on-policy TD)       | ✅ Done | `src/agents/sarsa.py`         |
+| 5   | **Monte Carlo** (first-visit)  | ✅ Done | `src/agents/monte_carlo.py`   |
 
 ## Project Structure
 
@@ -104,8 +104,10 @@ T-AIA-902-PAR_12/
 │   │   ├── __init__.py
 │   │   ├── base_agent.py       # Abstract Agent class
 │   │   ├── random_agent.py     # Brute-force baseline
-│   │   ├── q_learning.py       # Tabular Q-Learning (TODO)
-│   │   └── dqn.py              # Deep Q-Learning (TODO)
+│   │   ├── q_learning.py       # Tabular Q-Learning
+│   │   ├── sarsa.py            # On-policy TD (SARSA)
+│   │   ├── monte_carlo.py      # First-visit Monte Carlo control
+│   │   └── dqn.py              # Deep Q-Learning (PyTorch, ROCm-ready)
 │   ├── environment/
 │   │   ├── __init__.py
 │   │   └── taxi_env.py         # Wrapper around Taxi-v3
@@ -114,8 +116,9 @@ T-AIA-902-PAR_12/
 │   │   └── trainer.py          # Training and evaluation loop
 │   ├── benchmarking/
 │   │   ├── __init__.py
-│   │   ├── metrics.py          # Metrics computation (TODO)
-│   │   └── visualizer.py       # Chart generation (TODO)
+│   │   ├── metrics.py          # Per-agent summary stats + curve smoothing
+│   │   ├── visualizer.py       # Convergence / comparison / heatmap plots
+│   │   └── run_benchmark.py    # Full benchmark orchestrator
 │   └── utils/
 │       ├── __init__.py
 │       └── config.py           # Hyperparameters management
@@ -168,6 +171,9 @@ python -m src.main --algorithm q-learning --train-episodes 10000 --test-episodes
 
 # Disable episode display
 python -m src.main --algorithm random --train-episodes 100 --test-episodes 20 --display 0
+
+# Full benchmark (all 5 agents + epsilon_decay sweep, ~15-20 min on GPU)
+python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 100
 ```
 
 ## requirements.txt

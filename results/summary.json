@@ -1,0 +1,72 @@
+[
+  {
+    "algorithm": "Random",
+    "n_episodes": 100,
+    "mean_reward": -784.43,
+    "median_reward": -780.5,
+    "std_reward": 65.80581357296633,
+    "mean_steps": 198.98,
+    "median_steps": 200.0,
+    "std_steps": 7.027061974965069,
+    "mean_time_ms": 2.9127955436706543,
+    "success_rate": 0.0,
+    "total_time_s": 0.29127955436706543,
+    "wallclock_train_s": 0.3
+  },
+  {
+    "algorithm": "Q-Learning",
+    "n_episodes": 100,
+    "mean_reward": 8.13,
+    "median_reward": 8.0,
+    "std_reward": 2.678264363351759,
+    "mean_steps": 12.87,
+    "median_steps": 13.0,
+    "std_steps": 2.678264363351759,
+    "mean_time_ms": 0.26919126510620117,
+    "success_rate": 1.0,
+    "total_time_s": 0.026919126510620117,
+    "wallclock_train_s": 6.45
+  },
+  {
+    "algorithm": "SARSA",
+    "n_episodes": 100,
+    "mean_reward": 7.78,
+    "median_reward": 8.0,
+    "std_reward": 2.394076022184759,
+    "mean_steps": 13.22,
+    "median_steps": 13.0,
+    "std_steps": 2.394076022184759,
+    "mean_time_ms": 0.2402496337890625,
+    "success_rate": 1.0,
+    "total_time_s": 0.02402496337890625,
+    "wallclock_train_s": 4.67
+  },
+  {
+    "algorithm": "Monte Carlo",
+    "n_episodes": 100,
+    "mean_reward": -82.99,
+    "median_reward": 4.0,
+    "std_reward": 103.74781877225178,
+    "mean_steps": 94.75,
+    "median_steps": 17.0,
+    "std_steps": 93.32699234412304,
+    "mean_time_ms": 1.5311741828918457,
+    "success_rate": 0.55,
+    "total_time_s": 0.15311741828918457,
+    "wallclock_train_s": 10.85
+  },
+  {
+    "algorithm": "DQN",
+    "n_episodes": 100,
+    "mean_reward": 7.49,
+    "median_reward": 7.0,
+    "std_reward": 2.5826149538791103,
+    "mean_steps": 13.51,
+    "median_steps": 14.0,
+    "std_steps": 2.5826149538791103,
+    "mean_time_ms": 7.8954553604125985,
+    "success_rate": 1.0,
+    "total_time_s": 0.7895455360412598,
+    "wallclock_train_s": 470.31
+  }
+]
