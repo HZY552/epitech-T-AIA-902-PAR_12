@@ -1,7 +1,13 @@
 import argparse
 import sys
 
-from src.agents import RandomAgent, QLearningAgent, DQNAgent
+from src.agents import (
+    RandomAgent,
+    QLearningAgent,
+    SARSAAgent,
+    MonteCarloAgent,
+    DQNAgent,
+)
 from src.environment import TaxiEnvironment
 from src.training import Trainer
 from src.utils import Config
@@ -10,6 +16,8 @@ from src.utils import Config
 AVAILABLE_ALGORITHMS = {
     "random": "Random (Brute-force)",
     "q-learning": "Tabular Q-Learning",
+    "sarsa": "SARSA",
+    "monte-carlo": "Monte Carlo (first-visit)",
     "dqn": "Deep Q-Learning (DQN)",
 }
 
@@ -136,6 +144,26 @@ def create_agent(config: Config, state_size: int, action_size: int):
         return RandomAgent(state_size, action_size)
     elif config.algorithm == "q-learning":
         return QLearningAgent(
+            state_size,
+            action_size,
+            learning_rate=config.learning_rate,
+            discount_factor=config.discount_factor,
+            epsilon=config.epsilon,
+            epsilon_decay=config.epsilon_decay,
+            epsilon_min=config.epsilon_min,
+        )
+    elif config.algorithm == "sarsa":
+        return SARSAAgent(
+            state_size,
+            action_size,
+            learning_rate=config.learning_rate,
+            discount_factor=config.discount_factor,
+            epsilon=config.epsilon,
+            epsilon_decay=config.epsilon_decay,
+            epsilon_min=config.epsilon_min,
+        )
+    elif config.algorithm == "monte-carlo":
+        return MonteCarloAgent(
             state_size,
             action_size,
             learning_rate=config.learning_rate,
