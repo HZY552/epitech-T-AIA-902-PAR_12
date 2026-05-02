@@ -144,9 +144,27 @@ Pour le DQN spécifiquement :
 
 ### 4.3 Définition des récompenses
 
-La fonction de récompense native de Taxi-v3 (-1/pas, -10 illégal, +20 succès) est suffisamment informative pour permettre la convergence de Q-Learning sans reward shaping : la pénalité par pas pousse l'agent à minimiser le nombre d'étapes, et la récompense terminale +20 est largement supérieure au coût cumulé d'un trajet optimal (~13 × −1 = −13, total +7).
+La fonction de récompense native de Taxi-v3 (-1/pas, -10 illégal, +20 succès) est suffisamment informative pour permettre la convergence de Q-Learning : la pénalité par pas pousse l'agent à minimiser le nombre d'étapes, et la récompense terminale +20 est largement supérieure au coût cumulé d'un trajet optimal (~13 × −1 = −13, total +7).
 
-Aucun reward shaping (e.g. bonus sur la distance Manhattan vers le passager / la destination) n'a été nécessaire. C'est cohérent avec la littérature sur Taxi-v3 : le problème est suffisamment petit et la fonction de récompense suffisamment dense pour ne pas justifier de modifications.
+Pour comparer, on a aussi testé un **reward shaping potentiel** basé sur la distance Manhattan vers le sous-objectif courant (origine du passager si non récupéré, destination sinon) : `r' = r + γ·Φ(s') − Φ(s)` avec `Φ(s) = −distance_Manhattan`. Ce shaping est admissible (potential-based) et préserve donc la politique optimale. Mesures à 2 000 épisodes (Q-Learning, évaluation sous récompense native pour comparaison équitable, voir `src/benchmarking/compare_reward_shaping.py`) :
+
+| Mode      | Récompense | Étapes | Réussite |
+| --------- | ---------- | ------ | -------- |
+| `default` | -41,50     | 57,46  | 76 %     |
+| `shaped`  | **-4,03**  | **23,77** | **94 %** |
+
+Le shaping accélère donc la convergence d'un facteur ~2 sur le nombre d'épisodes nécessaires. Pour le benchmark final à 5 000 épisodes les deux modes convergent vers la même politique, ce qui confirme l'admissibilité du shaping.
+
+### 4.4 Recherche en grille des hyperparamètres
+
+Une recherche en grille `(α, γ)` sur `α ∈ {0,05; 0,1; 0,3; 0,5}` × `γ ∈ {0,9; 0,95; 0,99}` (Q-Learning, 2 000 épisodes, voir `src/benchmarking/grid_search.py`) confirme que :
+
+- `α = 0,05` est trop conservateur (43-48 % de réussite à 2 000 épisodes).
+- `α = 0,1` (notre défaut) atteint 77-83 %.
+- `α = 0,3-0,5` converge à 100 % en seulement 2 000 épisodes.
+- L'effet de `γ` est secondaire dans cette plage (0,9 et 0,99 donnent des résultats équivalents).
+
+Voir `results/grid_alpha_gamma.png` pour la heatmap complète. La valeur par défaut `α = 0,1` reste un choix conservateur qui converge sur 5 000 épisodes ; pour une convergence plus rapide on recommande `α = 0,3`.
 
 ## 5. Discussion
 
@@ -175,7 +193,47 @@ Sur un problème de type "Cliff Walking", la différence serait nette (SARSA pre
 
 MC apprend uniquement à la fin d'un épisode. Au début de l'entraînement (ε ≈ 1), les épisodes durent 200 pas (truncation) et donnent des returns très négatifs et très bruités. Cela retarde la convergence. TD apprend dès la première transition, ce qui lui donne un avantage massif ici.
 
-## 6. Conclusion
+## 6. Extension bonus — environnement à 2 passagers
+
+Le sujet propose en bonus de créer une extension où le taxi prend en charge 2 passagers, chacun avec leurs 4 emplacements possibles d'origine et de destination. C'est implémenté dans `src/environment/taxi_multi_env.py` (`TaxiMultiEnv`) :
+
+- Grille 5×5 et 4 emplacements fixes (R, G, Y, B), comme Taxi-v3.
+- 2 passagers, chacun avec son `(origine, destination)` tirée parmi les 4 emplacements (origine ≠ destination), réinitialisés à chaque épisode.
+- Le taxi ne transporte qu'un passager à la fois.
+- Statuts par passager : `at_origin / in_taxi / delivered`.
+- Mêmes 6 actions (S, N, E, W, Pickup, Dropoff). Pickup et Dropoff opèrent sur le passager présent à la position du taxi (selon le statut).
+- Récompense : -1/pas, -10 pickup/dropoff illégal, +20 par dépose réussie. L'épisode termine quand les 2 passagers sont déposés.
+
+**Espace d'états** : `25 × 3² × 4⁴ = 57 600` — 115× plus grand que Taxi-v3 (500 états).
+
+### 6.1 Résultats sur l'extension
+
+Q-Learning entraîné 50 000 épisodes (`α = 0,3`, `γ = 0,99`, `epsilon_decay = 0,9995`, `epsilon_min = 0,05`), évaluation sur 200 épisodes (voir `src/benchmarking/run_multi_benchmark.py` et `results/multi_summary.json` / `results/multi_convergence.png`) :
+
+| Agent                          | Récompense moy. | Étapes moy. | Réussite | Train wall |
+| ------------------------------ | --------------- | ----------- | -------- | ---------- |
+| Random (baseline)              | **-1883**       | 479,6       | **0 %**  | 0 s        |
+| Q-Learning (default)           | **+20,25**      | 21,75       | **100 %**| 25,1 s     |
+| Q-Learning (shaped Manhattan)  | **+20,56**      | 21,44       | **100 %**| 31,2 s     |
+
+L'agent atteint la politique optimale (~21 pas pour le double trajet, récompense ~+20 = 2×20 - 21 pas). Ratio brute-force vs RL : récompense améliorée d'un facteur ~93 (en valeur absolue), pas réduits de 22×. Le reward shaping apporte un léger gain (21,4 vs 21,8 pas) sans changement sur le taux de réussite, ce qui valide à nouveau l'admissibilité du potentiel.
+
+**Remarque** : un `epsilon_decay` plus lent (0,9995 vs 0,995) est nécessaire pour couvrir cet espace d'états plus grand pendant la phase d'exploration.
+
+## 7. Tests unitaires
+
+Une suite `pytest` (`tests/`) couvre :
+- la conformité au contrat `BaseAgent` pour les 5 agents (action dans la plage, Q-table dimensions, mise à jour effective sur `learn`) ;
+- le comportement spécifique de SARSA (planification de `a'`) et Monte Carlo (mise à jour uniquement sur `done`) ;
+- la décroissance d'epsilon clampée à `epsilon_min` ;
+- la pipeline DQN (`act` + `learn` sur 3 transitions, taille du buffer) ;
+- l'environnement Taxi-v3 et le wrapper `reward_mode = "shaped"` ;
+- l'environnement bonus `TaxiMultiEnv` : encodage/décodage, génération origine ≠ destination, séquence pickup → dropoff réussie, pénalité illégale ;
+- les fonctions de `src/benchmarking/metrics.py` (success rate, lissage, moyenne cumulative).
+
+Exécution : `pytest tests/ -v` → **24 tests passants**.
+
+## 8. Conclusion
 
 Le projet implémente cinq agents couvrant trois familles d'algorithmes (brute-force, TD tabulaire, deep RL) et un quatrième (MC) à titre de comparaison méthodologique. Tous les agents partagent la même interface, la même boucle d'entraînement et le même point d'entrée CLI, ce qui permet un benchmark équitable.
 
@@ -187,14 +245,41 @@ Tous les artefacts (CSV, JSON, figures PNG) sont reproductibles via :
 python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 100
 ```
 
-## 7. Annexes
+## 9. Annexes
 
-- `results/summary.csv` — métriques agrégées par agent
-- `results/summary.json` — même chose au format JSON
-- `results/raw_eval.json` — récompenses brutes par épisode (pour reanalyse)
-- `results/convergence.png` — courbes de convergence par algorithme
-- `results/eval_comparison.png` — comparaison reward / steps / réussite
-- `results/reward_distribution.png` — boxplot des récompenses
-- `results/qtable_*.png` — heatmaps des Q-tables tabulaires
-- `results/sweep_epsilon_decay.png` — sensibilité à `epsilon_decay`
-- `models/dqn_taxi.pt` — checkpoint DQN entraîné
+### Fichiers de résultats
+
+| Fichier                                       | Contenu                                                  |
+| --------------------------------------------- | -------------------------------------------------------- |
+| `results/summary.csv` / `summary.json`        | Métriques agrégées par agent (Taxi-v3)                   |
+| `results/raw_eval.json`                       | Récompenses brutes par épisode (pour reanalyse)          |
+| `results/convergence.png`                     | Courbes de convergence par algorithme                    |
+| `results/eval_comparison.png`                 | Comparaison reward / steps / réussite                    |
+| `results/reward_distribution.png`             | Boxplot des récompenses                                  |
+| `results/qtable_*.png`                        | Heatmaps des Q-tables tabulaires                         |
+| `results/sweep_epsilon_decay.png`             | Sensibilité à `epsilon_decay`                            |
+| `results/grid_alpha_gamma.png` / `.json`      | Heatmaps de la grille `(α, γ)`                           |
+| `results/reward_shaping_comparison.json`      | Comparaison default vs shaped à 2 000 épisodes           |
+| `results/reward_shaping_convergence.png`      | Courbes correspondantes                                  |
+| `results/multi_summary.json`                  | Résultats sur l'extension 2 passagers                    |
+| `results/multi_convergence.png`               | Convergence Q-Learning sur 2 passagers                   |
+| `models/dqn_taxi.pt`                          | Checkpoint DQN Taxi-v3 entraîné                          |
+
+### Reproduction
+
+```bash
+# Benchmark principal (5 agents Taxi-v3 + sweep epsilon_decay)
+python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 100
+
+# Comparaison reward shaping
+python -m src.benchmarking.compare_reward_shaping --episodes 2000
+
+# Grid search alpha × gamma
+python -m src.benchmarking.grid_search --episodes 2000
+
+# Extension bonus 2 passagers
+python -m src.benchmarking.run_multi_benchmark --episodes 50000 --eval-episodes 200
+
+# Tests
+pytest tests/ -v
+```

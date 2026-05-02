@@ -77,7 +77,13 @@
 - `src/benchmarking/metrics.py` (per-agent summary stats, success rate, smoothing helpers)
 - `src/benchmarking/visualizer.py` (convergence curves, eval comparison bars, reward distribution box plot, Q-table heatmaps, hparam sweep)
 - `src/benchmarking/run_benchmark.py` orchestrator → outputs `results/summary.csv`, `results/summary.json` and PNG figures
+- `src/benchmarking/compare_reward_shaping.py` (Manhattan-potential reward shaping comparison)
+- `src/benchmarking/grid_search.py` (alpha × gamma grid → heatmap)
+- `src/benchmarking/run_multi_benchmark.py` (bonus 2-passenger env)
+- `report/RAPPORT.md` (French report, ~17 KB) covering methodology, results, hyperparameter strategy, reward shaping, grid search, bonus extension, unit tests, and conclusion
 - Bonus algorithms: `src/agents/sarsa.py`, `src/agents/monte_carlo.py` (first-visit MC)
+- Bonus environment: `src/environment/taxi_multi_env.py` (2 passengers, 57 600 states)
+- Unit tests: `tests/` — 24 pytest tests covering agents, env wrappers, multi-env, metrics
 
 ## Implemented Algorithms
 
@@ -174,6 +180,20 @@ python -m src.main --algorithm random --train-episodes 100 --test-episodes 20 --
 
 # Full benchmark (all 5 agents + epsilon_decay sweep, ~15-20 min on GPU)
 python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 100
+
+# Reward shaping (Manhattan potential)
+python -m src.main --algorithm q-learning --reward-mode shaped \
+    --train-episodes 2000 --test-episodes 100 --display 0
+python -m src.benchmarking.compare_reward_shaping --episodes 2000
+
+# Hyperparameter grid search
+python -m src.benchmarking.grid_search --episodes 2000
+
+# Bonus extension: 2 passengers, 57 600 states
+python -m src.benchmarking.run_multi_benchmark --episodes 50000 --eval-episodes 200
+
+# Unit tests
+pytest tests/ -v
 ```
 
 ## requirements.txt

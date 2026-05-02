@@ -91,6 +91,18 @@ python -m src.main --algorithm dqn --train-episodes 5000 --test-episodes 100 \
 
 # Benchmark complet (5 agents + sweep, ~15-20 min sur GPU) — produit results/*.png + summary.csv
 python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 100
+
+# Comparaison reward shaping default vs Manhattan-shaped
+python -m src.benchmarking.compare_reward_shaping --episodes 2000
+
+# Grid search alpha × gamma sur Q-Learning
+python -m src.benchmarking.grid_search --episodes 2000
+
+# Extension bonus : env 2 passagers, Q-Learning sur 57 600 états
+python -m src.benchmarking.run_multi_benchmark --episodes 50000 --eval-episodes 200
+
+# Tests unitaires
+pytest tests/ -v
 ```
 
 ### Principales options CLI
@@ -125,15 +137,20 @@ T-AIA-902-PAR_12/
 │   │   ├── monte_carlo.py          # Monte Carlo first-visit
 │   │   └── dqn.py                  # Deep Q-Learning (PyTorch, ROCm-ready)
 │   ├── environment/
-│   │   └── taxi_env.py             # Wrapper autour de Taxi-v3
+│   │   ├── taxi_env.py             # Wrapper Taxi-v3 (+ reward shaping)
+│   │   └── taxi_multi_env.py       # Bonus : env 2 passagers (57 600 états)
 │   ├── training/
 │   │   └── trainer.py              # Boucles d'entraînement / évaluation
 │   ├── benchmarking/
 │   │   ├── metrics.py              # Stats par agent + lissage
 │   │   ├── visualizer.py           # Courbes / barres / heatmaps
-│   │   └── run_benchmark.py        # Orchestrateur multi-agents
+│   │   ├── run_benchmark.py        # Orchestrateur Taxi-v3
+│   │   ├── compare_reward_shaping.py # default vs shaped
+│   │   ├── grid_search.py          # Grille alpha × gamma
+│   │   └── run_multi_benchmark.py  # Bonus 2 passagers
 │   └── utils/
 │       └── config.py               # Gestion des hyperparamètres
+├── tests/                          # 24 tests pytest (agents/env/metrics)
 ├── models/                         # Q-tables et modèles entraînés
 ├── results/                        # Graphiques et résultats de benchmark
 ├── report/                         # Document de rapport
@@ -198,6 +215,10 @@ T-AIA-902-PAR_12/
 - ✅ **Partie 3 — Deep Q-Learning (DQN)** : MLP PyTorch (128/128), replay buffer 50k, target network synchronisé toutes les 500 mises à jour, GPU AMD via ROCm.
 - ✅ **Partie 4 — Benchmarking** : `src/benchmarking/{metrics,visualizer,run_benchmark}.py` — courbes de convergence, comparatifs, heatmaps Q-table, sweep d'hyperparamètre.
 - ✅ **Bonus algorithmes** : SARSA (TD on-policy) et Monte Carlo first-visit ajoutés et intégrés au benchmark.
+- ✅ **Reward shaping** : potentiel Manhattan via `--reward-mode shaped`, comparaison fournie (`results/reward_shaping_*`).
+- ✅ **Grid search** `(α, γ)` sur Q-Learning (`src/benchmarking/grid_search.py`).
+- ✅ **Extension bonus du sujet** : `TaxiMultiEnv` à 2 passagers et 4 emplacements (57 600 états), benchmark dédié (`src/benchmarking/run_multi_benchmark.py`).
+- ✅ **Tests unitaires** : 24 tests `pytest` (`tests/`) couvrant agents, env, métriques.
 
 Voir [`AGENTS.md`](./AGENTS.md) pour le détail technique de chaque agent.
 
