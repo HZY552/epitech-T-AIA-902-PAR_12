@@ -57,6 +57,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Number of episodes to display after evaluation (default: 3)",
     )
     parser.add_argument(
+        "--reward-mode",
+        choices=["default", "shaped"],
+        default="default",
+        help="Reward function: 'default' uses Taxi-v3 native, 'shaped' adds Manhattan-distance potential.",
+    )
+    parser.add_argument(
         "--save-model",
         type=str,
         help="Path to save the trained model/Q-table",
@@ -106,6 +112,7 @@ def build_config(args: argparse.Namespace) -> Config:
     config.train_episodes = args.train_episodes
     config.test_episodes = args.test_episodes
     config.display_episodes = args.display
+    config.reward_mode = args.reward_mode
 
     # Override with user-provided hyperparameters
     if args.lr is not None:
@@ -229,7 +236,12 @@ def main():
 
     # Create agent
     agent = create_agent(config, state_size, action_size)
-    trainer = Trainer(agent, max_steps_per_episode=config.max_steps_per_episode)
+    trainer = Trainer(
+        agent,
+        max_steps_per_episode=config.max_steps_per_episode,
+        reward_mode=config.reward_mode,
+        gamma=config.discount_factor,
+    )
 
     # Load model if specified
     if args.load_model:

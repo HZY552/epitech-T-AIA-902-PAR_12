@@ -9,16 +9,33 @@ from src.environment.taxi_env import TaxiEnvironment
 class Trainer:
     """Handles training and evaluation loops for any agent."""
 
-    def __init__(self, agent: BaseAgent, max_steps_per_episode: int = 500):
+    def __init__(
+        self,
+        agent: BaseAgent,
+        max_steps_per_episode: int = 500,
+        reward_mode: str = "default",
+        gamma: float = 0.99,
+        env_class: type = TaxiEnvironment,
+    ):
         self.agent = agent
         self.max_steps = max_steps_per_episode
+        self.reward_mode = reward_mode
+        self.gamma = gamma
+        self.env_class = env_class
+
+    def _make_env(self, render_mode: str | None = None):
+        return self.env_class(
+            render_mode=render_mode,
+            reward_mode=self.reward_mode,
+            gamma=self.gamma,
+        )
 
     def train(self, n_episodes: int, verbose: bool = True) -> dict:
         """Train the agent for n_episodes.
 
         Returns a dict with lists: rewards, steps, times.
         """
-        env = TaxiEnvironment()
+        env = self._make_env()
         all_rewards = []
         all_steps = []
         all_times = []
@@ -53,12 +70,24 @@ class Trainer:
         env.close()
         return {"rewards": all_rewards, "steps": all_steps, "times": all_times}
 
-    def evaluate(self, n_episodes: int, verbose: bool = True) -> dict:
+    def evaluate(
+        self,
+        n_episodes: int,
+        verbose: bool = True,
+        reward_mode: str | None = None,
+    ) -> dict:
         """Evaluate the agent for n_episodes (no learning).
+
+        If reward_mode is provided it overrides the trainer's default — useful
+        when training with shaped rewards but measuring final performance under
+        the native Taxi-v3 reward function for fair comparison.
 
         Returns a dict with lists: rewards, steps, times.
         """
-        env = TaxiEnvironment()
+        env = self.env_class(
+            reward_mode=reward_mode if reward_mode is not None else self.reward_mode,
+            gamma=self.gamma,
+        )
         all_rewards = []
         all_steps = []
         all_times = []

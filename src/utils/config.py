@@ -31,7 +31,8 @@ class Config:
 
     # Mode
     mode: str = "user"  # "user" or "time-limited"
-    algorithm: str = "random"  # "random", "q-learning", "dqn"
+    algorithm: str = "random"  # "random", "q-learning", "sarsa", "monte-carlo", "dqn"
+    reward_mode: str = "default"  # "default" (native Taxi-v3) or "shaped" (Manhattan potential)
 
     # Display
     display_episodes: int = 3
