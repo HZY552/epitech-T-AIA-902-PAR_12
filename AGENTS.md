@@ -194,6 +194,17 @@ python -m src.benchmarking.run_multi_benchmark --episodes 50000 --eval-episodes 
 
 # Unit tests
 pytest tests/ -v
+
+# Display random episodes (auto-detects DISPLAY: pygame window or ANSI terminal)
+python -m src.main --algorithm q-learning --train-episodes 5000 --test-episodes 5 \
+    --display 3 --render-mode auto --step-delay 0.4
+
+# True time-limited mode: train within 10s wall-clock budget
+python -m src.main --mode time-limited --algorithm q-learning \
+    --train-episodes 100000 --test-episodes 100 --display 0 --time-budget 10
+
+# Interactive viewer for all benchmark figures (left/right arrows to navigate)
+python -m src.benchmarking.show_results
 ```
 
 ## requirements.txt

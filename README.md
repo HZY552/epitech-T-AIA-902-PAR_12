@@ -103,6 +103,17 @@ python -m src.benchmarking.run_multi_benchmark --episodes 50000 --eval-episodes 
 
 # Tests unitaires
 pytest tests/ -v
+
+# Affichage d'épisodes (fenêtre pygame si DISPLAY, sinon ANSI dans le terminal)
+python -m src.main --algorithm q-learning --train-episodes 5000 --test-episodes 5 \
+    --display 3 --render-mode auto --step-delay 0.4
+
+# Mode time-limited : entraîne pendant 10 secondes maximum, puis évalue
+python -m src.main --mode time-limited --algorithm q-learning \
+    --train-episodes 100000 --test-episodes 100 --display 0 --time-budget 10
+
+# Fenêtre interactive parcourant tous les graphes de results/
+python -m src.benchmarking.show_results
 ```
 
 ### Principales options CLI
@@ -116,7 +127,11 @@ pytest tests/ -v
 | `--lr`              | Taux d'apprentissage (alpha)                             |
 | `--gamma`           | Facteur d'actualisation                                  |
 | `--epsilon`         | Taux d'exploration initial                               |
-| `--display`         | `1` pour afficher les épisodes, `0` pour désactiver      |
+| `--display`         | Nombre d'épisodes à afficher après évaluation (0 désactive) |
+| `--render-mode`     | `auto` / `human` (pygame) / `ansi` (terminal)            |
+| `--step-delay`      | Délai entre étapes pendant l'affichage (s)               |
+| `--reward-mode`     | `default` ou `shaped` (potentiel Manhattan)              |
+| `--time-budget`     | Budget temps d'entraînement (s) — arrête au seuil        |
 
 ## Structure du projet
 
@@ -218,7 +233,10 @@ T-AIA-902-PAR_12/
 - ✅ **Reward shaping** : potentiel Manhattan via `--reward-mode shaped`, comparaison fournie (`results/reward_shaping_*`).
 - ✅ **Grid search** `(α, γ)` sur Q-Learning (`src/benchmarking/grid_search.py`).
 - ✅ **Extension bonus du sujet** : `TaxiMultiEnv` à 2 passagers et 4 emplacements (57 600 états), benchmark dédié (`src/benchmarking/run_multi_benchmark.py`).
-- ✅ **Tests unitaires** : 24 tests `pytest` (`tests/`) couvrant agents, env, métriques.
+- ✅ **Tests unitaires** : 27 tests `pytest` (`tests/`) couvrant agents, env, métriques, trainer (time-budget).
+- ✅ **Affichage d'épisodes** : `--render-mode {auto,human,ansi}` + `--step-delay`, fenêtre pygame ou rendu texte annoté.
+- ✅ **Mode time-limited réel** : `--time-budget SECONDES` arrête l'entraînement quand le budget est atteint.
+- ✅ **Visualiseur de résultats** : `python -m src.benchmarking.show_results` ouvre une fenêtre interactive parcourant tous les PNG de `results/`.
 
 Voir [`AGENTS.md`](./AGENTS.md) pour le détail technique de chaque agent.
 

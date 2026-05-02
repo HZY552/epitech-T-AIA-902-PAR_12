@@ -63,6 +63,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="Reward function: 'default' uses Taxi-v3 native, 'shaped' adds Manhattan-distance potential.",
     )
     parser.add_argument(
+        "--render-mode",
+        choices=["auto", "human", "ansi"],
+        default="auto",
+        help="Rendering for displayed episodes: 'human' (pygame window), 'ansi' (terminal), or 'auto' (pygame if DISPLAY set, else ansi).",
+    )
+    parser.add_argument(
+        "--step-delay",
+        type=float,
+        default=0.4,
+        help="Seconds between steps when displaying episodes (default: 0.4).",
+    )
+    parser.add_argument(
+        "--time-budget",
+        type=float,
+        default=None,
+        help="Wall-clock seconds budget for training; when set, training stops at the budget regardless of --train-episodes.",
+    )
+    parser.add_argument(
         "--save-model",
         type=str,
         help="Path to save the trained model/Q-table",
@@ -113,6 +131,9 @@ def build_config(args: argparse.Namespace) -> Config:
     config.test_episodes = args.test_episodes
     config.display_episodes = args.display
     config.reward_mode = args.reward_mode
+    config.render_mode = args.render_mode
+    config.step_delay = args.step_delay
+    config.time_budget = args.time_budget
 
     # Override with user-provided hyperparameters
     if args.lr is not None:
@@ -254,8 +275,13 @@ def main():
 
     # Training phase
     if config.train_episodes > 0:
-        print(f"\n[1/3] Training {agent.name} for {config.train_episodes} episodes...")
-        train_results = trainer.train(config.train_episodes, verbose=config.verbose)
+        budget_msg = f" (time budget {config.time_budget}s)" if config.time_budget else ""
+        print(f"\n[1/3] Training {agent.name} for {config.train_episodes} episodes{budget_msg}...")
+        train_results = trainer.train(
+            config.train_episodes,
+            verbose=config.verbose,
+            max_time_s=config.time_budget,
+        )
         Trainer.print_results(train_results, label=f"Training Results - {agent.name}")
 
         # Save model if specified
@@ -281,14 +307,22 @@ def main():
         agent.epsilon = old_epsilon
 
     # Display random episodes
-    print(f"\n[3/3] Displaying {config.display_episodes} random episodes...")
-    
+    print(f"\n[3/3] Displaying {config.display_episodes} random episodes "
+          f"(render_mode={config.render_mode}, step_delay={config.step_delay}s)...")
+
     # Also disable exploration for display
     if hasattr(agent, "epsilon"):
         agent.epsilon = 0
+
+    chosen_mode = None if config.render_mode == "auto" else config.render_mode
     for i in range(config.display_episodes):
         print(f"\n--- Episode {i + 1}/{config.display_episodes} ---")
-        Trainer.display_episode(agent, max_steps=config.max_steps_per_episode)
+        Trainer.display_episode(
+            agent,
+            max_steps=config.max_steps_per_episode,
+            render_mode=chosen_mode,
+            step_delay=config.step_delay,
+        )
 
 
 if __name__ == "__main__":

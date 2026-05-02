@@ -37,6 +37,11 @@ class Config:
     # Display
     display_episodes: int = 3
     verbose: bool = True
+    render_mode: str = "auto"   # "auto", "human" (pygame window) or "ansi" (terminal)
+    step_delay: float = 0.4
+
+    # Optional wall-clock training budget (overrides train_episodes when reached).
+    time_budget: float | None = None
 
     # Time-limited mode optimized defaults
     @staticmethod

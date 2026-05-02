@@ -42,9 +42,25 @@ L'état est encodé en one-hot 500-dim pour le DQN. Le réseau est un MLP `500 �
 Conformément au sujet :
 
 - **Mode `user`** : tous les hyperparamètres sont exposés en CLI (`--lr`, `--gamma`, `--epsilon`, `--epsilon-decay`, `--epsilon-min`, plus les paramètres DQN dédiés).
-- **Mode `time-limited`** : valeurs pré-tunées (`Config.optimized()`).
+- **Mode `time-limited`** : valeurs pré-tunées (`Config.optimized()`) et possibilité de borner l'entraînement par un budget temps via `--time-budget SECONDES`. Quand le budget est dépassé, l'entraînement s'arrête proprement (peu importe `--train-episodes`).
 
 Le nombre d'épisodes d'entraînement et de test est toujours saisi par l'utilisateur (`--train-episodes`, `--test-episodes`).
+
+### 2.4 Visualisation des épisodes
+
+Le sujet exige aussi que le programme « display random episodes ». Après l'évaluation, `--display N` rejoue N épisodes avec ε = 0 et :
+
+- `--render-mode human` : ouvre une fenêtre **pygame** (rendu graphique de la grille Taxi-v3) ;
+- `--render-mode ansi` : rendu texte coloré dans le terminal, action et récompense annotées à chaque pas ;
+- `--render-mode auto` (défaut) : choisit automatiquement `human` si `DISPLAY`/`WAYLAND_DISPLAY` est défini, sinon `ansi`.
+
+Le délai entre étapes est ajustable via `--step-delay` (par défaut 0,4 s).
+
+Pour visualiser les figures de benchmark dans une fenêtre interactive (navigation flèches gauche/droite, Home/End, q pour quitter) :
+
+```bash
+python -m src.benchmarking.show_results
+```
 
 ### 2.4 Métriques
 
@@ -229,9 +245,10 @@ Une suite `pytest` (`tests/`) couvre :
 - la pipeline DQN (`act` + `learn` sur 3 transitions, taille du buffer) ;
 - l'environnement Taxi-v3 et le wrapper `reward_mode = "shaped"` ;
 - l'environnement bonus `TaxiMultiEnv` : encodage/décodage, génération origine ≠ destination, séquence pickup → dropoff réussie, pénalité illégale ;
-- les fonctions de `src/benchmarking/metrics.py` (success rate, lissage, moyenne cumulative).
+- les fonctions de `src/benchmarking/metrics.py` (success rate, lissage, moyenne cumulative) ;
+- la boucle `Trainer` : retours bien formés et arrêt anticipé sur `max_time_s` (test du `--time-budget`).
 
-Exécution : `pytest tests/ -v` → **24 tests passants**.
+Exécution : `pytest tests/ -v` → **27 tests passants**.
 
 ## 8. Conclusion
 
