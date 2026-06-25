@@ -337,3 +337,31 @@ python -m src.benchmarking.run_multi_benchmark --episodes 50000 --eval-episodes 
 # Tests
 pytest tests/ -v
 ```
+
+## 11. Annexe — Figures de benchmark haute résolution
+
+Les figures suivantes sont générées automatiquement par `src/benchmarking/generate_figures.py`
+à partir des données JSON de `results/` et exportées dans `figures/` (PNG 300 DPI + PDF).
+
+| Fichier | Description |
+| ------- | ----------- |
+| `figures/fig1_algo_comparison.png` | Comparaison multi-métriques des 5 algorithmes (reward, réussite, steps, temps d'entraînement) |
+| `figures/fig2_reward_distribution.png` | Distribution des récompenses d'évaluation — violin + strip plot par algorithme |
+| `figures/fig3_steps_distribution.png` | Distribution du nombre d'étapes — moyenne ± écart-type et comparaison moyenne/médiane |
+| `figures/fig4_hparam_heatmaps.png` | Heatmaps de la grille (α × γ) : reward, taux de réussite, steps |
+| `figures/fig5_reward_shaping.png` | Impact du reward shaping Manhattan — comparaison 4 métriques |
+| `figures/fig6_training_efficiency.png` | Bubble chart : temps d'entraînement vs performance (aire ∝ réussite) |
+| `figures/fig7_convergence.png` | Courbes de convergence reward vs épisode avec bandes ±0,5σ |
+
+**Reproductibilité** :
+
+```bash
+# Générer toutes les figures (depuis les JSON existants, sans réentraîner)
+python -m src.benchmarking.generate_figures --output figures/
+
+# Afficher le dashboard console
+python -m src.benchmarking.generate_figures --dashboard
+
+# Régénérer les données de convergence (nécessite un benchmark complet)
+python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 100
+```

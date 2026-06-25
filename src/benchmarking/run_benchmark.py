@@ -176,21 +176,34 @@ def main():
     # Persist raw per-episode eval data for later reanalysis without retraining.
     raw_path = output_dir / "raw_eval.json"
     with open(raw_path, "w") as f:
-        json.dump(
-            {name: {"rewards": eval_rewards[name]} for name in eval_rewards},
-            f,
-        )
+        json.dump({name: {"rewards": eval_rewards[name]} for name in eval_rewards}, f)
     print(f"[saved] raw eval rewards: {raw_path}")
+
+    # Persist raw training curves for convergence visualisation.
+    curves_path = output_dir / "train_curves.json"
+    with open(curves_path, "w") as f:
+        json.dump(dict(train_curves), f)
+    print(f"[saved] training curves: {curves_path}")
+
+    # Persist training curves as tidy CSV (episode, algorithm, reward).
+    curves_records = [
+        {"episode": ep, "algorithm": name, "reward": r}
+        for name, rewards in train_curves.items()
+        for ep, r in enumerate(rewards)
+    ]
+    if curves_records:
+        pd.DataFrame(curves_records).to_csv(output_dir / "train_curves.csv", index=False)
+        print(f"[saved] training curves CSV: {output_dir / 'train_curves.csv'}")
 
     learning_curves = {n: r for n, r in train_curves.items() if r}
     plot_convergence(learning_curves, str(output_dir / "convergence.png"))
-    print(f"[saved] convergence plot")
+    print("[saved] convergence plot")
 
     plot_eval_comparison(metrics_per_agent, str(output_dir / "eval_comparison.png"))
-    print(f"[saved] eval comparison plot")
+    print("[saved] eval comparison plot")
 
     plot_reward_distribution(eval_rewards, str(output_dir / "reward_distribution.png"))
-    print(f"[saved] reward distribution plot")
+    print("[saved] reward distribution plot")
 
     for name, agent in agents.items():
         if hasattr(agent, "q_table"):
