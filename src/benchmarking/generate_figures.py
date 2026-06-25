@@ -320,6 +320,77 @@ def fig_training_efficiency(summary: list[dict], out_dir: Path, no_pdf: bool) ->
     return _save(fig, out_dir, "fig6_training_efficiency", no_pdf)
 
 
+# ── Figure steps_distribution: Steps histogram per algorithm ──────────────────
+
+def fig_steps_hist(raw_eval: dict, out_dir: Path, no_pdf: bool) -> list[Path]:
+    """Overlaid normalised histograms of per-episode step counts.
+
+    One histogram per algorithm, bins chosen via Sturges' rule on the combined
+    dataset (capped to the 0-1000 range).  Each histogram is normalised to
+    density so distributions are comparable regardless of episode counts.
+    A vertical dashed line marks the mean of each algorithm.
+    Exports to figures/steps_distribution.png.
+    """
+    algo_steps = {
+        algo: np.array(data.get("steps", []), dtype=float)
+        for algo, data in raw_eval.items()
+        if data.get("steps")
+    }
+    if not algo_steps:
+        print("  fig_steps_hist — SKIPPED (no steps data in raw_eval.json)")
+        return []
+
+    all_steps = np.concatenate(list(algo_steps.values()))
+    n_bins = max(int(np.ceil(np.log2(len(all_steps)) + 1)), 10)
+    bins = np.linspace(0, 1000, n_bins + 1)
+
+    fig, ax = plt.subplots(figsize=(13, 7))
+
+    for i, (name, steps) in enumerate(algo_steps.items()):
+        color = PALETTE[i % len(PALETTE)]
+        clipped = np.clip(steps, 0, 1000)
+        ax.hist(
+            clipped,
+            bins=bins,
+            density=True,
+            alpha=0.45,
+            color=color,
+            label=name,
+            edgecolor="white",
+            linewidth=0.4,
+        )
+        mean_val = float(np.mean(clipped))
+        ax.axvline(
+            mean_val,
+            color=color,
+            linewidth=1.8,
+            linestyle="--",
+            alpha=0.9,
+        )
+        ax.text(
+            mean_val + 8,
+            0.97 - i * 0.07,
+            f"μ={mean_val:.0f}",
+            color=color,
+            fontsize=8,
+            fontweight="bold",
+            va="top",
+            transform=ax.get_xaxis_transform(),
+        )
+
+    ax.set_xlim(0, 1000)
+    ax.set_xlabel("Nombre de steps par épisode", fontsize=11)
+    ax.set_ylabel("Densité", fontsize=11)
+    ax.set_title(
+        "Distribution des steps par épisode d'évaluation",
+        fontsize=13, fontweight="bold",
+    )
+    ax.legend(loc="upper right", framealpha=0.9)
+    ax.grid(True, linestyle="--", alpha=0.35)
+    fig.tight_layout()
+    return _save(fig, out_dir, "steps_distribution", no_pdf)
+
+
 # ── Figure reward_curve: Reward vs Episodes learning curves ───────────────────
 
 def fig_reward_curve(
@@ -588,42 +659,45 @@ def main() -> int:
             print(f"  {label:<50} {p}")
         total_saved.extend(paths)
 
-    print("1/8  Algorithm comparison")
+    print("1/9  Algorithm comparison")
     _report("fig1_algo_comparison", fig_algo_comparison(summary, out_dir, args.no_pdf))
 
     if raw_eval:
-        print("2/8  Reward distribution")
+        print("2/9  Reward distribution")
         _report("fig2_reward_distribution", fig_reward_distribution(raw_eval, out_dir, args.no_pdf))
+        print("3/9  Steps histogram")
+        _report("steps_distribution", fig_steps_hist(raw_eval, out_dir, args.no_pdf))
     else:
-        print("2/8  Reward distribution — SKIPPED (raw_eval.json not found)")
+        print("2/9  Reward distribution — SKIPPED (raw_eval.json not found)")
+        print("3/9  Steps histogram — SKIPPED (raw_eval.json not found)")
 
-    print("3/8  Steps distribution")
+    print("4/9  Steps distribution (bar)")
     _report("fig3_steps_distribution", fig_steps_distribution(summary, out_dir, args.no_pdf))
 
     if grid_data:
-        print("4/8  Hyperparameter heatmaps")
+        print("5/9  Hyperparameter heatmaps")
         _report("fig4_hparam_heatmaps", fig_hparam_heatmaps(grid_data, out_dir, args.no_pdf))
     else:
-        print("4/8  Hyperparameter heatmaps — SKIPPED (grid_alpha_gamma.json not found)")
+        print("5/9  Hyperparameter heatmaps — SKIPPED (grid_alpha_gamma.json not found)")
 
     if shaping:
-        print("5/8  Reward shaping comparison")
+        print("6/9  Reward shaping comparison")
         _report("fig5_reward_shaping", fig_reward_shaping(shaping, out_dir, args.no_pdf))
     else:
-        print("5/8  Reward shaping — SKIPPED (reward_shaping_comparison.json not found)")
+        print("6/9  Reward shaping — SKIPPED (reward_shaping_comparison.json not found)")
 
-    print("6/8  Training efficiency scatter")
+    print("7/9  Training efficiency scatter")
     _report("fig6_training_efficiency", fig_training_efficiency(summary, out_dir, args.no_pdf))
 
     if train_curves:
-        print("7/8  Convergence curves")
+        print("8/9  Convergence curves")
         active = {n: r for n, r in train_curves.items() if r}
         _report("fig7_convergence", fig_convergence(active, out_dir, args.no_pdf))
-        print("8/8  Reward curve (learning curves, window=10)")
+        print("9/9  Reward curve (learning curves, window=10)")
         _report("reward_curve", fig_reward_curve(active, out_dir, args.no_pdf))
     else:
-        print("7/8  Convergence curves — SKIPPED (train_curves.json not found; re-run run_benchmark.py)")
-        print("8/8  Reward curve — SKIPPED (train_curves.json not found; re-run run_benchmark.py)")
+        print("8/9  Convergence curves — SKIPPED (train_curves.json not found; re-run run_benchmark.py)")
+        print("9/9  Reward curve — SKIPPED (train_curves.json not found; re-run run_benchmark.py)")
 
     n_png = sum(1 for p in total_saved if p.suffix == ".png")
     n_pdf = sum(1 for p in total_saved if p.suffix == ".pdf")

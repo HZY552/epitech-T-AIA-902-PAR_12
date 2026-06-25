@@ -128,6 +128,7 @@ def main():
 
     train_curves: dict[str, list[float]] = {}
     eval_rewards: dict[str, list[float]] = {}
+    eval_steps: dict[str, list[int]] = {}
     metrics_per_agent = []
     summary_rows: list[dict] = []
 
@@ -145,6 +146,7 @@ def main():
         wall = time.time() - t0
         train_curves[name] = results["train"]["rewards"]
         eval_rewards[name] = results["eval"]["rewards"]
+        eval_steps[name] = results["eval"]["steps"]
 
         eval_metrics = compute_metrics(
             algorithm=name,
@@ -176,8 +178,14 @@ def main():
     # Persist raw per-episode eval data for later reanalysis without retraining.
     raw_path = output_dir / "raw_eval.json"
     with open(raw_path, "w") as f:
-        json.dump({name: {"rewards": eval_rewards[name]} for name in eval_rewards}, f)
-    print(f"[saved] raw eval rewards: {raw_path}")
+        json.dump(
+            {
+                name: {"rewards": eval_rewards[name], "steps": eval_steps.get(name, [])}
+                for name in eval_rewards
+            },
+            f,
+        )
+    print(f"[saved] raw eval rewards + steps: {raw_path}")
 
     # Persist raw training curves for convergence visualisation.
     curves_path = output_dir / "train_curves.json"
