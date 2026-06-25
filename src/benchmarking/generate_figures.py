@@ -320,6 +320,74 @@ def fig_training_efficiency(summary: list[dict], out_dir: Path, no_pdf: bool) ->
     return _save(fig, out_dir, "fig6_training_efficiency", no_pdf)
 
 
+# ── Figure comparison_heatmap: Algorithms × metrics heatmap ──────────────────
+
+# Metrics displayed: (column, label, higher_is_better, format_string)
+_HEATMAP_METRICS = [
+    ("mean_reward",       "Reward\nmoyen",      True,  "{:+.1f}"),
+    ("success_rate",      "Taux de\nréussite",  True,  "{:.0%}"),
+    ("mean_steps",        "Steps\nmoyens",      False, "{:.1f}"),
+    ("std_reward",        "Écart-type\nreward", False, "{:.1f}"),
+    ("wallclock_train_s", "Temps\nentraîn. (s)", False, "{:.1f}"),
+]
+
+
+def fig_comparison_heatmap(summary: list[dict], out_dir: Path, no_pdf: bool) -> list[Path]:
+    """Heatmap algorithms × metrics with normalised colouring and raw value annotations.
+
+    Each metric is normalised to [0, 1] where 1 = best performer.  Lower-is-better
+    metrics are inverted before normalisation so the RdYlGn colormap is consistent:
+    green = good, red = bad.  Raw (un-normalised) values are printed in each cell.
+    Exports to figures/comparison_heatmap.png.
+    """
+    df = pd.DataFrame(summary).set_index("algorithm")
+
+    norm_matrix = pd.DataFrame(index=df.index)
+    annot_matrix = pd.DataFrame(index=df.index)
+
+    for col, label, higher_better, fmt in _HEATMAP_METRICS:
+        if col not in df.columns:
+            continue
+        raw = df[col].astype(float)
+        lo, hi = raw.min(), raw.max()
+        if hi == lo:
+            normalised = pd.Series(1.0, index=raw.index)
+        elif higher_better:
+            normalised = (raw - lo) / (hi - lo)
+        else:
+            normalised = (hi - raw) / (hi - lo)
+        norm_matrix[label] = normalised
+        annot_matrix[label] = raw.map(fmt.format)
+
+    fig, ax = plt.subplots(figsize=(max(10, len(norm_matrix.columns) * 2), max(5, len(norm_matrix) * 1.2)))
+
+    sns.heatmap(
+        norm_matrix,
+        ax=ax,
+        cmap="RdYlGn",
+        vmin=0, vmax=1,
+        annot=annot_matrix,
+        fmt="",
+        linewidths=0.6,
+        linecolor="white",
+        cbar_kws={"label": "Score normalisé (1 = meilleur)", "shrink": 0.8},
+        annot_kws={"size": 11, "weight": "bold"},
+    )
+
+    ax.set_title(
+        "Comparaison des algorithmes — métriques agrégées\n"
+        "(vert = meilleur, rouge = moins bon)",
+        fontsize=13, fontweight="bold", pad=14,
+    )
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    ax.tick_params(axis="x", labelsize=10)
+    ax.tick_params(axis="y", labelsize=10, rotation=0)
+
+    fig.tight_layout()
+    return _save(fig, out_dir, "comparison_heatmap", no_pdf)
+
+
 # ── Figure steps_distribution: Steps histogram per algorithm ──────────────────
 
 def fig_steps_hist(raw_eval: dict, out_dir: Path, no_pdf: bool) -> list[Path]:
@@ -659,45 +727,48 @@ def main() -> int:
             print(f"  {label:<50} {p}")
         total_saved.extend(paths)
 
-    print("1/9  Algorithm comparison")
+    print("1/10  Algorithm comparison")
     _report("fig1_algo_comparison", fig_algo_comparison(summary, out_dir, args.no_pdf))
 
+    print("2/10  Comparison heatmap")
+    _report("comparison_heatmap", fig_comparison_heatmap(summary, out_dir, args.no_pdf))
+
     if raw_eval:
-        print("2/9  Reward distribution")
+        print("3/10  Reward distribution")
         _report("fig2_reward_distribution", fig_reward_distribution(raw_eval, out_dir, args.no_pdf))
-        print("3/9  Steps histogram")
+        print("4/10  Steps histogram")
         _report("steps_distribution", fig_steps_hist(raw_eval, out_dir, args.no_pdf))
     else:
-        print("2/9  Reward distribution — SKIPPED (raw_eval.json not found)")
-        print("3/9  Steps histogram — SKIPPED (raw_eval.json not found)")
+        print("3/10  Reward distribution — SKIPPED (raw_eval.json not found)")
+        print("4/10  Steps histogram — SKIPPED (raw_eval.json not found)")
 
-    print("4/9  Steps distribution (bar)")
+    print("5/10  Steps distribution (bar)")
     _report("fig3_steps_distribution", fig_steps_distribution(summary, out_dir, args.no_pdf))
 
     if grid_data:
-        print("5/9  Hyperparameter heatmaps")
+        print("6/10  Hyperparameter heatmaps")
         _report("fig4_hparam_heatmaps", fig_hparam_heatmaps(grid_data, out_dir, args.no_pdf))
     else:
-        print("5/9  Hyperparameter heatmaps — SKIPPED (grid_alpha_gamma.json not found)")
+        print("6/10  Hyperparameter heatmaps — SKIPPED (grid_alpha_gamma.json not found)")
 
     if shaping:
-        print("6/9  Reward shaping comparison")
+        print("7/10  Reward shaping comparison")
         _report("fig5_reward_shaping", fig_reward_shaping(shaping, out_dir, args.no_pdf))
     else:
-        print("6/9  Reward shaping — SKIPPED (reward_shaping_comparison.json not found)")
+        print("7/10  Reward shaping — SKIPPED (reward_shaping_comparison.json not found)")
 
-    print("7/9  Training efficiency scatter")
+    print("8/10  Training efficiency scatter")
     _report("fig6_training_efficiency", fig_training_efficiency(summary, out_dir, args.no_pdf))
 
     if train_curves:
-        print("8/9  Convergence curves")
+        print("9/10  Convergence curves")
         active = {n: r for n, r in train_curves.items() if r}
         _report("fig7_convergence", fig_convergence(active, out_dir, args.no_pdf))
-        print("9/9  Reward curve (learning curves, window=10)")
+        print("10/10  Reward curve (learning curves, window=10)")
         _report("reward_curve", fig_reward_curve(active, out_dir, args.no_pdf))
     else:
-        print("8/9  Convergence curves — SKIPPED (train_curves.json not found; re-run run_benchmark.py)")
-        print("9/9  Reward curve — SKIPPED (train_curves.json not found; re-run run_benchmark.py)")
+        print("9/10  Convergence curves — SKIPPED (train_curves.json not found; re-run run_benchmark.py)")
+        print("10/10  Reward curve — SKIPPED (train_curves.json not found; re-run run_benchmark.py)")
 
     n_png = sum(1 for p in total_saved if p.suffix == ".png")
     n_pdf = sum(1 for p in total_saved if p.suffix == ".pdf")
