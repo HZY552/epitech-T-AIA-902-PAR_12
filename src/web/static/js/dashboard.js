@@ -6,6 +6,10 @@ let eventSource = null;
 let currentRunId = null;
 let algorithmSchemas = {};
 
+// Chart-update throttling: coalesce rapid SSE events into ~1 redraw per frame
+let pendingRedraw = false;
+let latestProgress = null;
+
 // Chart.js dark theme defaults
 Chart.defaults.color = '#8b949e';
 Chart.defaults.borderColor = '#30363d';
@@ -93,7 +97,17 @@ function onAlgorithmChange() {
 
     let html = '';
     for (const p of schema.params) {
-        html += `
+        if (p.type === 'select') {
+            const opts = p.options.map(o =>
+                `<option value="${o.value}"${o.value === p.default ? ' selected' : ''}>${o.label}</option>`
+            ).join('');
+            html += `
+        <div style="margin-bottom: 12px;">
+            <label for="param-${p.key}">${p.label}</label>
+            <select id="param-${p.key}" class="select-input" style="width: 100%;">${opts}</select>
+        </div>`;
+        } else {
+            html += `
         <div style="margin-bottom: 12px;">
             <label for="param-${p.key}">${p.label}</label>
             <div class="slider-row">
@@ -102,11 +116,13 @@ function onAlgorithmChange() {
                 <span class="slider-value" id="param-${p.key}-val">${p.default}</span>
             </div>
         </div>`;
+        }
     }
     container.innerHTML = html;
 
-    // Attach value display listeners
+    // Attach value display listeners (range sliders only)
     for (const p of schema.params) {
+        if (p.type === 'select') continue;
         const slider = document.getElementById(`param-${p.key}`);
         const valSpan = document.getElementById(`param-${p.key}-val`);
         slider.addEventListener('input', () => {
@@ -142,8 +158,8 @@ function buildConfig() {
 
     if (schema) {
         for (const p of schema.params) {
-            const val = parseFloat(document.getElementById(`param-${p.key}`).value);
-            config[p.key] = val;
+            const el = document.getElementById(`param-${p.key}`);
+            config[p.key] = p.type === 'select' ? el.value : parseFloat(el.value);
         }
     }
 
@@ -191,7 +207,10 @@ async function startTraining() {
     eventSource = new EventSource(`/api/progress/${currentRunId}`);
     eventSource.onmessage = (e) => {
         const evt = JSON.parse(e.data);
-        if (evt.type === 'episode') {
+        if (evt.type === 'start') {
+            const el = document.getElementById('device-label');
+            if (el) { el.textContent = evt.device; el.style.display = 'inline-block'; }
+        } else if (evt.type === 'episode') {
             appendEpisode(evt, config.n_episodes);
         } else if (evt.type === 'done' || evt.type === 'stopped') {
             showSummary(evt.summary, evt.type === 'stopped');
@@ -227,18 +246,36 @@ function appendEpisode(evt, totalEpisodes) {
         rollingMean = sum / rewards.length;
     }
     rewardChart.data.datasets[1].data.push(rollingMean);
-    rewardChart.update('none');
 
-    // Epsilon chart
+    // Epsilon chart data
     epsilonChart.data.labels.push(ep);
     epsilonChart.data.datasets[0].data.push(eps);
-    epsilonChart.update('none');
 
-    // Progress bar
-    const pct = ((ep + 1) / totalEpisodes) * 100;
-    document.getElementById('progress-fill').style.width = `${pct}%`;
-    document.getElementById('progress-text').textContent =
-        `Episode ${ep + 1} / ${totalEpisodes}`;
+    // Coalesce redraws: SSE events can arrive hundreds/sec for fast algorithms,
+    // and repainting on every one saturates the main thread (UI freeze, and the
+    // stutter near the end as point count grows). Accumulate data here and repaint
+    // at most once per animation frame (~60fps).
+    latestProgress = { ep, total: totalEpisodes };
+    scheduleRedraw();
+}
+
+// --- Throttled chart repaint via requestAnimationFrame ---
+function scheduleRedraw() {
+    if (pendingRedraw) return;
+    pendingRedraw = true;
+    requestAnimationFrame(flushCharts);
+}
+
+function flushCharts() {
+    pendingRedraw = false;
+    rewardChart.update('none');
+    epsilonChart.update('none');
+    if (latestProgress) {
+        const pct = ((latestProgress.ep + 1) / latestProgress.total) * 100;
+        document.getElementById('progress-fill').style.width = `${pct}%`;
+        document.getElementById('progress-text').textContent =
+            `Episode ${latestProgress.ep + 1} / ${latestProgress.total}`;
+    }
 }
 
 // --- Show summary card ---
@@ -286,6 +323,8 @@ function finishTraining() {
         eventSource.close();
         eventSource = null;
     }
+    // Paint any data still buffered from the last frame so the final chart is complete.
+    flushCharts();
     document.getElementById('train-btn').disabled = false;
     document.getElementById('stop-btn').style.display = 'none';
     document.getElementById('progress-text').textContent = 'Training complete';

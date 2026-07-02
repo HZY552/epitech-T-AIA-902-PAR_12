@@ -26,7 +26,7 @@ class Config:
     dqn_buffer_size: int = 50_000
     dqn_min_buffer: int = 1_000
     dqn_target_update: int = 500    # gradient steps between target sync
-    dqn_train_freq: int = 1         # gradient steps per env step
+    dqn_train_freq: int = 4         # env steps between gradient updates
     device: str = "cuda"            # "cuda" (default, also covers ROCm/AMD via HIP) or "cpu"
 
     # Mode

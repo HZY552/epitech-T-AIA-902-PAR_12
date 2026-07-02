@@ -64,7 +64,7 @@ class DQNAgent(BaseAgent):
         buffer_size: int = 50_000,
         min_buffer: int = 1_000,
         target_update: int = 500,
-        train_freq: int = 1,
+        train_freq: int = 4,
         device: str = "cuda",
     ):
         super().__init__(state_size, action_size)
@@ -100,7 +100,9 @@ class DQNAgent(BaseAgent):
         self.step_count = 0
         self.update_count = 0
 
-        self._eye = np.eye(state_size, dtype=np.float32)
+        # One-hot lookup table kept on the compute device, so per-step and
+        # per-batch state encoding needs no host->device copy.
+        self._eye = torch.eye(state_size, dtype=torch.float32, device=self.device)
 
     @property
     def name(self) -> str:
@@ -108,9 +110,9 @@ class DQNAgent(BaseAgent):
 
     def _encode(self, states: np.ndarray | int) -> torch.Tensor:
         if isinstance(states, (int, np.integer)):
-            vec = self._eye[int(states)]
-            return torch.from_numpy(vec).unsqueeze(0).to(self.device)
-        return torch.from_numpy(self._eye[states]).to(self.device)
+            return self._eye[int(states)].unsqueeze(0)
+        idx = torch.as_tensor(states, dtype=torch.long, device=self.device)
+        return self._eye.index_select(0, idx)
 
     def act(self, state: int) -> int:
         if np.random.random() < self.epsilon:
@@ -134,9 +136,9 @@ class DQNAgent(BaseAgent):
 
         states_t = self._encode(states)
         next_states_t = self._encode(next_states)
-        actions_t = torch.from_numpy(actions).to(self.device).unsqueeze(1)
-        rewards_t = torch.from_numpy(rewards).to(self.device)
-        dones_t = torch.from_numpy(dones).to(self.device)
+        actions_t = torch.as_tensor(actions, dtype=torch.long, device=self.device).unsqueeze(1)
+        rewards_t = torch.as_tensor(rewards, dtype=torch.float32, device=self.device)
+        dones_t = torch.as_tensor(dones, dtype=torch.float32, device=self.device)
 
         current_q = self.policy_net(states_t).gather(1, actions_t).squeeze(1)
         with torch.no_grad():
@@ -169,7 +171,7 @@ class DQNAgent(BaseAgent):
         )
 
     def load(self, path: str):
-        checkpoint = torch.load(path, map_location=self.device)
+        checkpoint = torch.load(path, map_location=self.device, weights_only=False)
         self.policy_net.load_state_dict(checkpoint["policy_net"])
         self.target_net.load_state_dict(checkpoint["target_net"])
         self.optimizer.load_state_dict(checkpoint["optimizer"])
