@@ -231,7 +231,200 @@ def create_app() -> Flask:
             "q_table": q_table_data,
         })
 
-    # --- Placeholder routes for other pages (fully implemented in later tasks) ---
+    # --- Compare API ---
+    @app.route("/api/compare", methods=["POST"])
+    def api_compare():
+        body = request.get_json()
+        if not body or "algorithms" not in body:
+            return jsonify({"error": "Missing 'algorithms' field"}), 400
+
+        from src.web.training_service import _build_agent, _build_env
+        from src.web.training_service import _compute_summary
+        import time as _time
+
+        algorithms = body["algorithms"]
+        n_episodes = body.get("n_episodes", 500)
+        max_steps = body.get("max_steps", 500)
+        reward_mode = body.get("reward_mode", "default")
+
+        results = {}
+
+        for algo in algorithms:
+            config = dict(DEFAULT_CONFIG)
+            config["algorithm"] = algo
+            config["n_episodes"] = n_episodes
+            config["max_steps"] = max_steps
+            config["reward_mode"] = reward_mode
+
+            env = _build_env(config)
+            agent = _build_agent(config, env.state_size, env.action_size)
+
+            train_rewards = []
+            train_steps = []
+            t0 = _time.time()
+
+            for ep in range(n_episodes):
+                state, _ = env.reset()
+                total_reward = 0.0
+                step = 0
+                for step in range(max_steps):
+                    action = agent.act(state)
+                    next_state, reward, done, truncated, _ = env.step(action)
+                    agent.learn(state, action, reward, next_state, done)
+                    total_reward += reward
+                    state = next_state
+                    if done or truncated:
+                        break
+                train_rewards.append(round(total_reward, 2))
+                train_steps.append(step + 1)
+
+            train_time = _time.time() - t0
+
+            if hasattr(agent, "epsilon"):
+                agent.epsilon = 0.0
+
+            eval_rewards = []
+            eval_steps = []
+            for _ in range(50):
+                state, _ = env.reset()
+                total_reward = 0.0
+                step = 0
+                for step in range(max_steps):
+                    action = agent.act(state)
+                    next_state, reward, done, truncated, _ = env.step(action)
+                    total_reward += reward
+                    state = next_state
+                    if done or truncated:
+                        break
+                eval_rewards.append(round(total_reward, 2))
+                eval_steps.append(step + 1)
+
+            env.close()
+
+            results[algo] = {
+                "train_rewards": train_rewards,
+                "eval_rewards": eval_rewards,
+                "train_steps": train_steps,
+                "eval_steps": eval_steps,
+                "summary": _compute_summary(
+                    eval_rewards, eval_steps, train_time, False
+                ),
+            }
+
+        return jsonify(results)
+
+    # --- Grid Search API ---
+    @app.route("/api/grid-search", methods=["POST"])
+    def api_grid_search():
+        body = request.get_json()
+        if not body:
+            return jsonify({"error": "Missing body"}), 400
+
+        import numpy as np
+        from src.agents.q_learning import QLearningAgent
+        from src.environment.taxi_env import TaxiEnvironment
+
+        alpha_min = body.get("alpha_min", 0.05)
+        alpha_max = body.get("alpha_max", 0.5)
+        alpha_steps = body.get("alpha_steps", 4)
+        gamma_min = body.get("gamma_min", 0.9)
+        gamma_max = body.get("gamma_max", 0.99)
+        gamma_steps = body.get("gamma_steps", 3)
+        n_episodes = body.get("n_episodes", 300)
+        max_steps = body.get("max_steps", 500)
+
+        alphas = np.linspace(alpha_min, alpha_max, alpha_steps).tolist()
+        gammas = np.linspace(gamma_min, gamma_max, gamma_steps).tolist()
+
+        results = []
+        reward_grid = []
+
+        for alpha in alphas:
+            row = []
+            for gamma in gammas:
+                env = TaxiEnvironment()
+                agent = QLearningAgent(
+                    env.state_size, env.action_size,
+                    learning_rate=alpha,
+                    discount_factor=gamma,
+                    epsilon=1.0,
+                    epsilon_decay=0.995,
+                    epsilon_min=0.01,
+                )
+
+                for _ in range(n_episodes):
+                    state, _ = env.reset()
+                    for step in range(max_steps):
+                        action = agent.act(state)
+                        next_state, reward, done, truncated, _ = env.step(action)
+                        agent.learn(state, action, reward, next_state, done)
+                        state = next_state
+                        if done or truncated:
+                            break
+
+                agent.epsilon = 0.0
+                eval_rewards = []
+                eval_steps = []
+                for _ in range(50):
+                    state, _ = env.reset()
+                    total_reward = 0.0
+                    step = 0
+                    for step in range(max_steps):
+                        action = agent.act(state)
+                        next_state, reward, done, truncated, _ = env.step(action)
+                        total_reward += reward
+                        state = next_state
+                        if done or truncated:
+                            break
+                    eval_rewards.append(total_reward)
+                    eval_steps.append(step + 1)
+
+                env.close()
+
+                mean_reward = float(np.mean(eval_rewards))
+                mean_steps = float(np.mean(eval_steps))
+                success_rate = float(np.mean(np.array(eval_rewards) > 0))
+
+                row.append(mean_reward)
+                results.append({
+                    "alpha": round(alpha, 4),
+                    "gamma": round(gamma, 4),
+                    "mean_reward": round(mean_reward, 2),
+                    "mean_steps": round(mean_steps, 1),
+                    "success_rate": round(success_rate, 4),
+                })
+
+            reward_grid.append(row)
+
+        return jsonify({
+            "alphas": [round(a, 4) for a in alphas],
+            "gammas": [round(g, 4) for g in gammas],
+            "reward_grid": reward_grid,
+            "results": results,
+        })
+
+    # --- Playback API ---
+    @app.route("/api/playback", methods=["POST"])
+    def api_playback():
+        body = request.get_json()
+        if not body or "model_path" not in body or "algorithm" not in body:
+            return jsonify({"error": "Missing model_path or algorithm"}), 400
+
+        from src.web.episode_player import EpisodePlayer
+
+        max_steps = body.get("max_steps", 200)
+
+        try:
+            agent = _registry.load_model(body["model_path"], body["algorithm"])
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+
+        player = EpisodePlayer()
+        steps = player.play(agent, max_steps=max_steps)
+
+        return jsonify({"steps": steps})
+
+    # --- Page routes ---
     @app.route("/compare")
     def compare():
         return render_template("compare.html")
