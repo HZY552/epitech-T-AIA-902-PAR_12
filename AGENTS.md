@@ -128,6 +128,15 @@ T-AIA-902-PAR_12/
 │   └── utils/
 │       ├── __init__.py
 │       └── config.py           # Hyperparameters management
+│   ├── web/
+│   │   ├── __init__.py
+│   │   ├── app.py               # Flask web dashboard
+│   │   ├── training_service.py  # Background thread training + SSE
+│   │   ├── model_registry.py    # Scan/load/evaluate saved models
+│   │   ├── episode_player.py    # Step-by-step playback data
+│   │   ├── templates/           # Jinja2 HTML templates (dashboard, compare, models, grid_search, playback)
+│   │   └── static/              # CSS (dark theme) + JS (Chart.js live updates)
+│   └── tests/                   # pytest tests (agents, env, metrics, web services)
 ├── models/                     # Saved Q-tables and trained models
 ├── results/                    # Charts and benchmark results
 ├── report/                     # Report document
@@ -205,6 +214,10 @@ python -m src.main --mode time-limited --algorithm q-learning \
 
 # Interactive viewer for all benchmark figures (left/right arrows to navigate)
 python -m src.benchmarking.show_results
+
+# Web dashboard — interactive training, visualization, comparison, playback
+python -m src.web.app
+# Opens at http://localhost:5000
 ```
 
 ## requirements.txt
@@ -218,4 +231,5 @@ seaborn==0.13.2
 pandas==3.0.2
 tqdm==4.67.3
 pygame-ce==2.5.7
+flask==3.1.2
 ```
