@@ -186,6 +186,51 @@ def create_app() -> Flask:
 
         return jsonify({"saved": True, "path": path, "algorithm": algorithm})
 
+    # --- Models API ---
+    from src.web.model_registry import ModelRegistry
+
+    _registry = ModelRegistry()
+
+    @app.route("/api/models")
+    def api_list_models():
+        return jsonify(_registry.list_models())
+
+    @app.route("/api/evaluate", methods=["POST"])
+    def api_evaluate():
+        body = request.get_json()
+        if not body or "model_path" not in body or "algorithm" not in body:
+            return jsonify({"error": "Missing model_path or algorithm"}), 400
+
+        n_episodes = body.get("n_episodes", 50)
+        try:
+            result = _registry.evaluate_model(
+                body["model_path"],
+                body["algorithm"],
+                n_episodes,
+            )
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+
+        # For tabular agents, include Q-table data for heatmap
+        q_table_data = None
+        if body["algorithm"] in ("q-learning", "sarsa", "monte-carlo"):
+            try:
+                agent = _registry.load_model(body["model_path"], body["algorithm"])
+                q_table = agent.q_table
+                q_table_data = {
+                    "shape": list(q_table.shape),
+                    "data": q_table.tolist(),
+                }
+            except Exception:
+                pass  # Q-table optional, skip if loading fails
+
+        return jsonify({
+            "rewards": result["rewards"],
+            "steps": result["steps"],
+            "summary": result["summary"],
+            "q_table": q_table_data,
+        })
+
     # --- Placeholder routes for other pages (fully implemented in later tasks) ---
     @app.route("/compare")
     def compare():
