@@ -72,7 +72,12 @@
     <div>
         <div class="card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                <h2>Training Progress</h2>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <h2 style="margin: 0;">Training Progress</h2>
+                    <span id="device-label" style="display: none; font-size: 12px; font-weight: 600;
+                          padding: 2px 8px; border-radius: 10px; background: rgba(88,166,255,0.15);
+                          color: #58a6ff;"></span>
+                </div>
                 <span id="progress-text" style="font-size: 13px; color: var(--text-secondary);">
                     Idle
                 </span>
@@ -109,5 +114,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=3"></script>
 {% endblock %}

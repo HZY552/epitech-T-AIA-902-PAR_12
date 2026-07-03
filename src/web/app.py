@@ -67,6 +67,12 @@ ALGORITHM_SCHEMAS = {
     "dqn": {
         "name": "Deep Q-Learning (DQN)",
         "params": [
+            {"key": "device", "label": "Compute Device", "type": "select",
+             "options": [
+                 {"value": "auto", "label": "Auto (GPU if available)"},
+                 {"value": "cuda", "label": "GPU (CUDA)"},
+                 {"value": "cpu", "label": "CPU"},
+             ], "default": "auto"},
             {"key": "dqn_learning_rate", "label": "DQN Learning Rate", "type": "range",
              "min": 0.00001, "max": 0.01, "step": 0.00001, "default": 0.0005},
             {"key": "dqn_hidden_dim", "label": "Hidden Dimension", "type": "range",
@@ -77,6 +83,8 @@ ALGORITHM_SCHEMAS = {
              "min": 1000, "max": 100000, "step": 1000, "default": 50000},
             {"key": "dqn_target_update", "label": "Target Update Freq", "type": "range",
              "min": 100, "max": 2000, "step": 100, "default": 500},
+            {"key": "dqn_train_freq", "label": "Train Every N Steps", "type": "range",
+             "min": 1, "max": 8, "step": 1, "default": 4},
             {"key": "gamma", "label": "Discount Factor (γ)", "type": "range",
              "min": 0.8, "max": 0.999, "step": 0.001, "default": 0.99},
             {"key": "epsilon", "label": "Initial Epsilon", "type": "range",
@@ -106,8 +114,8 @@ DEFAULT_CONFIG = {
     "dqn_buffer_size": 50000,
     "dqn_min_buffer": 1000,
     "dqn_target_update": 500,
-    "dqn_train_freq": 1,
-    "device": "cpu",
+    "dqn_train_freq": 4,
+    "device": "auto",
 }
 
 
@@ -448,4 +456,4 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5001, debug=True)
+    app.run(host="0.0.0.0", port=5001, debug=True, threaded=True)

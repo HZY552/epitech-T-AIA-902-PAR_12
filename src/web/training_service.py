@@ -62,6 +62,8 @@ def _build_agent(config: dict, state_size: int, action_size: int) -> BaseAgent:
 
     if algo == "dqn":
         device = config.get("device", _DEFAULT_DEVICE)
+        if device == "auto":
+            device = _DEFAULT_DEVICE
         if device == "cuda" and not torch.cuda.is_available():
             device = "cpu"
         return DQNAgent(
@@ -89,6 +91,17 @@ def _build_env(config: dict) -> TaxiEnvironment:
         reward_mode=config.get("reward_mode", "default"),
         gamma=config["gamma"],
     )
+
+
+def _device_label(agent: BaseAgent) -> str:
+    """Human-readable compute device for the given agent (for UI display)."""
+    dev = getattr(agent, "device", None)
+    if dev is not None and getattr(dev, "type", None) == "cuda":
+        try:
+            return f"GPU · {torch.cuda.get_device_name(0)}"
+        except Exception:
+            return "GPU (CUDA)"
+    return "CPU"
 
 
 def _compute_summary(
@@ -200,6 +213,9 @@ class TrainingService:
         self._last_agent = agent
         self._last_algorithm = config["algorithm"]
 
+        device_label = _device_label(agent)
+        q.put({"type": "start", "device": device_label})
+
         n_episodes = config["n_episodes"]
         max_steps = config["max_steps"]
         stopped = False
@@ -243,6 +259,7 @@ class TrainingService:
 
         total_time = time.time() - start_time
         summary = _compute_summary(rewards, steps_list, total_time, stopped)
+        summary["device"] = device_label
         self._summary = summary
 
         if stopped:
