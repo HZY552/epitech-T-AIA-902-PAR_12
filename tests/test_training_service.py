@@ -3,7 +3,12 @@
 import json
 import time
 
-from src.web.training_service import TrainingService
+import torch
+
+from src.web.training_service import TrainingService, _build_agent, _device_label
+from src.agents.dqn import DQNAgent, detect_device
+from src.agents.random_agent import RandomAgent
+from src.environment.taxi_env import TaxiEnvironment
 
 
 def _minimal_config(algorithm: str = "random", n_episodes: int = 5) -> dict:
@@ -23,7 +28,7 @@ def _minimal_config(algorithm: str = "random", n_episodes: int = 5) -> dict:
         "dqn_buffer_size": 50000,
         "dqn_min_buffer": 1000,
         "dqn_target_update": 500,
-        "dqn_train_freq": 1,
+        "dqn_train_freq": 4,
         "device": "cpu",
     }
 
@@ -101,3 +106,59 @@ def test_q_learning_training():
     assert summary["episodes_completed"] == 500
     # Q-Learning with 500 episodes should be better than random (-775)
     assert summary["mean_reward"] > -775
+
+
+def _dqn_config(device: str = "auto") -> dict:
+    cfg = _minimal_config("dqn", n_episodes=2)
+    cfg["max_steps"] = 50
+    cfg["device"] = device
+    return cfg
+
+
+def test_detect_device_returns_valid_type():
+    dev = detect_device()
+    assert dev in ("cuda", "mps", "cpu")
+
+
+def test_build_agent_dqn_auto_resolves_to_valid_device():
+    env = TaxiEnvironment()
+    agent = _build_agent(_dqn_config("auto"), env.state_size, env.action_size)
+    assert isinstance(agent, DQNAgent)
+    assert agent.device.type in ("cuda", "mps", "cpu")
+    env.close()
+
+
+def test_build_agent_dqn_explicit_cpu():
+    env = TaxiEnvironment()
+    agent = _build_agent(_dqn_config("cpu"), env.state_size, env.action_size)
+    assert isinstance(agent, DQNAgent)
+    assert agent.device.type == "cpu"
+    env.close()
+
+
+def test_device_label_for_cpu_agent():
+    agent = RandomAgent(500, 6)
+    label = _device_label(agent)
+    assert label == "CPU"
+
+
+def test_device_label_for_dqn_cpu():
+    env = TaxiEnvironment()
+    agent = _build_agent(_dqn_config("cpu"), env.state_size, env.action_size)
+    label = _device_label(agent)
+    assert label == "CPU"
+    env.close()
+
+
+def test_device_label_for_dqn_auto_is_nonempty():
+    env = TaxiEnvironment()
+    agent = _build_agent(_dqn_config("auto"), env.state_size, env.action_size)
+    label = _device_label(agent)
+    assert len(label) > 0
+    assert label in ("CPU", "Apple Metal (MPS)") or label.startswith("GPU")
+    env.close()
+
+
+def test_dqn_accepts_auto_directly():
+    agent = DQNAgent(500, 6, device="auto")
+    assert agent.device.type in ("cuda", "mps", "cpu")

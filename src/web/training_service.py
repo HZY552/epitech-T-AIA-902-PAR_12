@@ -21,7 +21,7 @@ from src.agents.random_agent import RandomAgent
 from src.agents.q_learning import QLearningAgent
 from src.agents.sarsa import SARSAAgent
 from src.agents.monte_carlo import MonteCarloAgent
-from src.agents.dqn import DQNAgent
+from src.agents.dqn import DQNAgent, detect_device
 from src.environment.taxi_env import TaxiEnvironment
 
 
@@ -34,12 +34,15 @@ ALGORITHM_MAP: dict[str, type[BaseAgent]] = {
     "dqn": DQNAgent,
 }
 
-# Default device: auto-detect CUDA
-try:
-    import torch
-    _DEFAULT_DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-except ImportError:
-    _DEFAULT_DEVICE = "cpu"
+_DEFAULT_DEVICE = detect_device()
+
+
+def _torch_cuda_available() -> bool:
+    try:
+        import torch
+        return torch.cuda.is_available()
+    except ImportError:
+        return False
 
 
 def _build_agent(config: dict, state_size: int, action_size: int) -> BaseAgent:
@@ -61,11 +64,7 @@ def _build_agent(config: dict, state_size: int, action_size: int) -> BaseAgent:
         )
 
     if algo == "dqn":
-        device = config.get("device", _DEFAULT_DEVICE)
-        if device == "auto":
-            device = _DEFAULT_DEVICE
-        if device == "cuda" and not torch.cuda.is_available():
-            device = "cpu"
+        device = config.get("device", "auto")
         return DQNAgent(
             state_size,
             action_size,
@@ -96,11 +95,16 @@ def _build_env(config: dict) -> TaxiEnvironment:
 def _device_label(agent: BaseAgent) -> str:
     """Human-readable compute device for the given agent (for UI display)."""
     dev = getattr(agent, "device", None)
-    if dev is not None and getattr(dev, "type", None) == "cuda":
+    if dev is None:
+        return "CPU"
+    dev_type = getattr(dev, "type", None)
+    if dev_type == "cuda":
         try:
             return f"GPU · {torch.cuda.get_device_name(0)}"
-        except Exception:
+        except (RuntimeError, IndexError):
             return "GPU (CUDA)"
+    if dev_type == "mps":
+        return "Apple Metal (MPS)"
     return "CPU"
 
 
