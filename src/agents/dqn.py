@@ -1,4 +1,5 @@
 import os
+import pickle
 import random
 from collections import deque
 
@@ -8,6 +9,19 @@ import torch.nn as nn
 import torch.optim as optim
 
 from .base_agent import BaseAgent
+
+
+def detect_device() -> str:
+    """Auto-detect the best available compute device across platforms.
+
+    Priority: CUDA (NVIDIA, AMD ROCm) > MPS (Apple Silicon) > CPU.
+    Works on Windows (CUDA), Linux (CUDA/ROCm), and macOS (MPS).
+    """
+    if torch.cuda.is_available():
+        return "cuda"
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
 
 
 class QNetwork(nn.Module):
@@ -64,8 +78,8 @@ class DQNAgent(BaseAgent):
         buffer_size: int = 50_000,
         min_buffer: int = 1_000,
         target_update: int = 500,
-        train_freq: int = 1,
-        device: str = "cuda",
+        train_freq: int = 4,
+        device: str = "auto",
     ):
         super().__init__(state_size, action_size)
 
@@ -78,15 +92,28 @@ class DQNAgent(BaseAgent):
         self.target_update = target_update
         self.train_freq = train_freq
 
+        if device == "auto":
+            device = detect_device()
         if device == "cuda" and not torch.cuda.is_available():
             raise RuntimeError(
                 "DQN requested device='cuda' but torch.cuda.is_available() is False. "
                 "On AMD, install the ROCm build of PyTorch (it exposes the cuda API). "
+                "On macOS with Apple Silicon, use --device mps or --device auto. "
                 "Or pass --device cpu explicitly."
             )
+        if device == "mps" and not (
+            hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
+        ):
+            print("[DQN] MPS not available, falling back to CPU")
+            device = "cpu"
         self.device = torch.device(device)
-        print(f"[DQN] Using device: {self.device} "
-              f"({torch.cuda.get_device_name(0) if self.device.type == 'cuda' else 'CPU'})")
+        if self.device.type == "cuda":
+            dev_name = torch.cuda.get_device_name(0)
+        elif self.device.type == "mps":
+            dev_name = "Apple Metal"
+        else:
+            dev_name = "CPU"
+        print(f"[DQN] Using device: {self.device} ({dev_name})")
 
         self.policy_net = QNetwork(state_size, action_size, hidden_dim).to(self.device)
         self.target_net = QNetwork(state_size, action_size, hidden_dim).to(self.device)
@@ -100,7 +127,9 @@ class DQNAgent(BaseAgent):
         self.step_count = 0
         self.update_count = 0
 
-        self._eye = np.eye(state_size, dtype=np.float32)
+        # One-hot lookup table kept on the compute device, so per-step and
+        # per-batch state encoding needs no host->device copy.
+        self._eye = torch.eye(state_size, dtype=torch.float32, device=self.device)
 
     @property
     def name(self) -> str:
@@ -108,9 +137,9 @@ class DQNAgent(BaseAgent):
 
     def _encode(self, states: np.ndarray | int) -> torch.Tensor:
         if isinstance(states, (int, np.integer)):
-            vec = self._eye[int(states)]
-            return torch.from_numpy(vec).unsqueeze(0).to(self.device)
-        return torch.from_numpy(self._eye[states]).to(self.device)
+            return self._eye[int(states)].unsqueeze(0)
+        idx = torch.as_tensor(states, dtype=torch.long, device=self.device)
+        return self._eye.index_select(0, idx)
 
     def act(self, state: int) -> int:
         if np.random.random() < self.epsilon:
@@ -134,9 +163,9 @@ class DQNAgent(BaseAgent):
 
         states_t = self._encode(states)
         next_states_t = self._encode(next_states)
-        actions_t = torch.from_numpy(actions).to(self.device).unsqueeze(1)
-        rewards_t = torch.from_numpy(rewards).to(self.device)
-        dones_t = torch.from_numpy(dones).to(self.device)
+        actions_t = torch.as_tensor(actions, dtype=torch.long, device=self.device).unsqueeze(1)
+        rewards_t = torch.as_tensor(rewards, dtype=torch.float32, device=self.device)
+        dones_t = torch.as_tensor(dones, dtype=torch.float32, device=self.device)
 
         current_q = self.policy_net(states_t).gather(1, actions_t).squeeze(1)
         with torch.no_grad():
@@ -169,7 +198,10 @@ class DQNAgent(BaseAgent):
         )
 
     def load(self, path: str):
-        checkpoint = torch.load(path, map_location=self.device)
+        try:
+            checkpoint = torch.load(path, map_location=self.device, weights_only=True)
+        except (pickle.UnpicklingError, RuntimeError, TypeError):
+            checkpoint = torch.load(path, map_location=self.device, weights_only=False)
         self.policy_net.load_state_dict(checkpoint["policy_net"])
         self.target_net.load_state_dict(checkpoint["target_net"])
         self.optimizer.load_state_dict(checkpoint["optimizer"])

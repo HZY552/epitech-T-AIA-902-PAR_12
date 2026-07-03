@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Taxi RL Dashboard{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <div class="sidebar">
+        <div class="logo">
+            🚕 Taxi RL
+            <span>Reinforcement Learning Dashboard</span>
+        </div>
+        <nav>
+            <a href="{{ url_for('dashboard') }}"
+               class="{% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
+            <a href="{{ url_for('compare') }}"
+               class="{% if request.endpoint == 'compare' %}active{% endif %}">Compare</a>
+            <a href="{{ url_for('models_page') }}"
+               class="{% if request.endpoint == 'models_page' %}active{% endif %}">Models</a>
+            <a href="{{ url_for('grid_search_page') }}"
+               class="{% if request.endpoint == 'grid_search_page' %}active{% endif %}">Grid Search</a>
+            <a href="{{ url_for('playback') }}"
+               class="{% if request.endpoint == 'playback' %}active{% endif %}">Playback</a>
+        </nav>
+    </div>
+    <div class="main">
+        {% block content %}{% endblock %}
+    </div>
+    {% block scripts %}{% endblock %}
+</body>
+</html>
