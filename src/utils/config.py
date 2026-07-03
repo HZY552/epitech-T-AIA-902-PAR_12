@@ -27,7 +27,7 @@ class Config:
     dqn_min_buffer: int = 1_000
     dqn_target_update: int = 500    # gradient steps between target sync
     dqn_train_freq: int = 4         # env steps between gradient updates
-    device: str = "cuda"            # "cuda" (default, also covers ROCm/AMD via HIP) or "cpu"
+    device: str = "auto"            # "auto" (detect CUDA/MPS/CPU), "cuda", "mps", or "cpu"
 
     # Mode
     mode: str = "user"  # "user" or "time-limited"
@@ -59,7 +59,7 @@ class Config:
             dqn_buffer_size=50_000,
             dqn_min_buffer=1_000,
             dqn_target_update=500,
-            dqn_train_freq=1,
+            dqn_train_freq=4,
             mode="time-limited",
         )
 

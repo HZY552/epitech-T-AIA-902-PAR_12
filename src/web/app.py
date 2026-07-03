@@ -71,6 +71,7 @@ ALGORITHM_SCHEMAS = {
              "options": [
                  {"value": "auto", "label": "Auto (GPU if available)"},
                  {"value": "cuda", "label": "GPU (CUDA)"},
+                 {"value": "mps", "label": "Apple Metal (MPS)"},
                  {"value": "cpu", "label": "CPU"},
              ], "default": "auto"},
             {"key": "dqn_learning_rate", "label": "DQN Learning Rate", "type": "range",
