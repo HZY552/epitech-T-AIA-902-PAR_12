@@ -69,7 +69,7 @@
 - `src/agents/dqn.py` with PyTorch
 - Replay buffer (50k), target network synced every 500 updates
 - One-hot state encoding (500-dim), 2-layer MLP (128/128), Adam + SmoothL1
-- `--device cuda` by default (covers ROCm/AMD via HIP)
+- `--device auto` by default: detects CUDA -> Apple MPS -> CPU (AMD GPUs via the ROCm build of PyTorch expose the CUDA API)
 - Registered in `main.py` CLI
 
 ### Part 4 - Benchmarking + Report ✅ DONE
@@ -83,7 +83,7 @@
 - `report/RAPPORT.md` (French report, ~17 KB) covering methodology, results, hyperparameter strategy, reward shaping, grid search, bonus extension, unit tests, and conclusion
 - Bonus algorithms: `src/agents/sarsa.py`, `src/agents/monte_carlo.py` (first-visit MC)
 - Bonus environment: `src/environment/taxi_multi_env.py` (2 passengers, 57 600 states)
-- Unit tests: `tests/` — 24 pytest tests covering agents, env wrappers, multi-env, metrics
+- Unit tests: `tests/` — 47 pytest tests covering agents, env wrappers, multi-env, metrics, trainer (time-budget) and web services (training service, model registry, episode player)
 
 ## Implemented Algorithms
 
@@ -113,7 +113,7 @@ T-AIA-902-PAR_12/
 │   │   ├── q_learning.py       # Tabular Q-Learning
 │   │   ├── sarsa.py            # On-policy TD (SARSA)
 │   │   ├── monte_carlo.py      # First-visit Monte Carlo control
-│   │   └── dqn.py              # Deep Q-Learning (PyTorch, ROCm-ready)
+│   │   └── dqn.py              # Deep Q-Learning (PyTorch, GPU cross-platform CUDA/MPS/CPU)
 │   ├── environment/
 │   │   ├── __init__.py
 │   │   └── taxi_env.py         # Wrapper around Taxi-v3
@@ -217,7 +217,7 @@ python -m src.benchmarking.show_results
 
 # Web dashboard — interactive training, visualization, comparison, playback
 python -m src.web.app
-# Opens at http://localhost:5000
+# Opens at http://localhost:5001
 ```
 
 ## requirements.txt
@@ -232,4 +232,5 @@ pandas==3.0.2
 tqdm==4.67.3
 pygame-ce==2.5.7
 flask==3.1.2
+pytest==9.1.1
 ```

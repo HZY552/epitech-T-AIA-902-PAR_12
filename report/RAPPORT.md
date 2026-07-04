@@ -266,9 +266,10 @@ Une suite `pytest` (`tests/`) couvre :
 - l'environnement Taxi-v3 et le wrapper `reward_mode = "shaped"` ;
 - l'environnement bonus `TaxiMultiEnv` : encodage/décodage, génération origine ≠ destination, séquence pickup → dropoff réussie, pénalité illégale ;
 - les fonctions de `src/benchmarking/metrics.py` (success rate, lissage, moyenne cumulative) ;
-- la boucle `Trainer` : retours bien formés et arrêt anticipé sur `max_time_s` (test du `--time-budget`).
+- la boucle `Trainer` : retours bien formés et arrêt anticipé sur `max_time_s` (test du `--time-budget`) ;
+- les services du dashboard web : `TrainingService` (cycle de vie du thread, streaming SSE), `ModelRegistry` (scan/chargement/évaluation) et `EpisodePlayer` (playback pas-à-pas).
 
-Exécution : `pytest tests/ -v` → **27 tests passants**.
+Exécution : `pytest tests/ -v` → **47 tests passants** (43 fonctions, dont 2 paramétrées sur les 3 agents tabulaires → 47 cas collectés).
 
 ## 8. Conclusion
 
