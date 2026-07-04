@@ -120,6 +120,11 @@ python -m src.benchmarking.show_results
 # Dashboard web — entraînement live (SSE), comparaison, grid search, playback d'épisodes
 python -m src.web.app
 # Ouvre http://localhost:5001
+
+# Rapport HTML interactif du run (métriques, courbes Chart.js, reproduction)
+python -m src.main --algorithm q-learning --train-episodes 5000 \
+    --test-episodes 100 --display 0 --report
+# → results/reports/q-learning_<horodatage>.html (fichier unique, ouvrable hors-ligne)
 ```
 
 ### Principales options CLI
@@ -138,6 +143,7 @@ python -m src.web.app
 | `--step-delay`      | Délai entre étapes pendant l'affichage (s)               |
 | `--reward-mode`     | `default` ou `shaped` (potentiel Manhattan)              |
 | `--time-budget`     | Budget temps d'entraînement (s) — arrête au seuil        |
+| `--report`          | Génère un rapport HTML interactif du run dans `results/reports/` |
 
 ## Structure du projet
 
@@ -171,13 +177,17 @@ T-AIA-902-PAR_12/
 │   │   └── run_multi_benchmark.py  # Bonus 2 passagers
 │   ├── utils/
 │   │   └── config.py               # Gestion des hyperparamètres
-│   └── web/                        # Dashboard Flask (localhost:5001)
-│       ├── app.py                  # Serveur Flask + routes
-│       ├── training_service.py     # Entraînement en thread + streaming SSE
-│       ├── model_registry.py       # Scan/chargement/évaluation des modèles
-│       ├── episode_player.py       # Données de playback pas-à-pas
-│       ├── templates/              # Vues Jinja2 (dashboard, compare, models, grid_search, playback)
-│       └── static/                 # CSS (thème sombre) + JS (Chart.js live)
+│   ├── web/                        # Dashboard Flask (localhost:5001)
+│   │   ├── app.py                  # Serveur Flask + routes
+│   │   ├── training_service.py     # Entraînement en thread + streaming SSE
+│   │   ├── model_registry.py       # Scan/chargement/évaluation des modèles
+│   │   ├── episode_player.py       # Données de playback pas-à-pas
+│   │   ├── templates/              # Vues Jinja2 (dashboard, compare, models, grid_search, playback)
+│   │   └── static/                 # CSS (thème sombre) + JS (Chart.js live)
+│   └── reporting/                  # Rapport HTML interactif post-entraînement (--report)
+│       ├── report_generator.py     # Préparation données + rendu Jinja2
+│       ├── templates/report.html   # Template (Chart.js inliné, autonome)
+│       └── vendor/chart.umd.min.js # Chart.js 4.4.1 vendored
 ├── tests/                          # 47 tests pytest (agents/env/métriques/trainer/web)
 ├── models/                         # Q-tables et modèles entraînés
 ├── results/                        # Graphiques et résultats de benchmark
@@ -250,6 +260,7 @@ T-AIA-902-PAR_12/
 - ✅ **Affichage d'épisodes** : `--render-mode {auto,human,ansi}` + `--step-delay`, fenêtre pygame ou rendu texte annoté.
 - ✅ **Mode time-limited réel** : `--time-budget SECONDES` arrête l'entraînement quand le budget est atteint.
 - ✅ **Visualiseur de résultats** : `python -m src.benchmarking.show_results` ouvre une fenêtre interactive parcourant tous les PNG de `results/`.
+- ✅ **Rapport HTML interactif** : `--report` génère un fichier autonome (Chart.js inliné) avec métriques train/eval, courbes interactives (lissage ajustable), histogramme d'évaluation et commande de reproduction.
 
 Voir [`AGENTS.md`](./AGENTS.md) pour le détail technique de chaque agent.
 

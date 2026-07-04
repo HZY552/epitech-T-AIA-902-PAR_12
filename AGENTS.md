@@ -136,7 +136,11 @@ T-AIA-902-PAR_12/
 │   │   ├── episode_player.py    # Step-by-step playback data
 │   │   ├── templates/           # Jinja2 HTML templates (dashboard, compare, models, grid_search, playback)
 │   │   └── static/              # CSS (dark theme) + JS (Chart.js live updates)
-│   └── tests/                   # pytest tests (agents, env, metrics, web services)
+│   └── reporting/               # Interactive HTML report after training (--report)
+│       ├── report_generator.py  # Data prep + Jinja2 rendering
+│       ├── templates/report.html # Template (Chart.js inlined, self-contained)
+│       └── vendor/chart.umd.min.js # Vendored Chart.js 4.4.1
+├── tests/                       # pytest tests (agents, env, metrics, web services)
 ├── models/                     # Saved Q-tables and trained models
 ├── results/                    # Charts and benchmark results
 ├── report/                     # Report document
@@ -218,6 +222,11 @@ python -m src.benchmarking.show_results
 # Web dashboard — interactive training, visualization, comparison, playback
 python -m src.web.app
 # Opens at http://localhost:5001
+
+# Interactive HTML report for a single run (metrics, Chart.js curves, repro command)
+python -m src.main --algorithm q-learning --train-episodes 5000 \
+    --test-episodes 100 --display 0 --report
+# → results/reports/q-learning_<timestamp>.html (single offline-ready file)
 ```
 
 ## requirements.txt
