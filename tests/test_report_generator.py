@@ -179,7 +179,7 @@ def test_generate_report_empty_train_no_crash(tmp_path):
     )
     html = path.read_text(encoding="utf-8")
     assert "Aucune donnée d'entraînement" in html
-    assert "—" in html                            # colonnes train vides
+    assert '<td class="num">—</td>' in html            # colonnes train vides
 
 
 def test_generate_report_small_run(tmp_path):
