@@ -124,3 +124,51 @@ def generate_report(
 | Déclenchement | flag `--report` opt-in | zéro surprise, zéro ralentissement par défaut |
 | Courbe epsilon | exclue | formule fermée inexacte (decay seulement sur `terminated`) |
 | Zoom/pan | exclu | éviterait 2 libs JS de plus pour un gain marginal |
+
+---
+
+## Addendum v2 — Annexe benchmark + thème sombre (validé en session, 2026-07-04)
+
+Demande utilisateur après livraison v1 : intégrer les artefacts de `results/` au rapport et revoir le style.
+
+### A. Annexe benchmark (auto-incluse)
+
+Nouveau module `src/reporting/annex.py` : `load_annex(results_dir="results") -> dict | None`.
+Chaque bloc n'apparaît que si ses fichiers existent (dégradation propre, aucun flag CLI en plus) :
+
+1. **Benchmark 5 algos** : tableau depuis `summary.json` + 3 bar charts Chart.js interactifs
+   (reward moyen, steps moyens, taux de réussite) construits depuis les données JSON —
+   pas de PNG statique pour ce qui a des données ; figures `convergence.png`,
+   `reward_distribution.png`, `sweep_epsilon_decay.png` embarquées en base64.
+2. **Grid search α×γ** : tableau depuis `grid_alpha_gamma.json` + `grid_alpha_gamma.png`.
+3. **Reward shaping** : comparatif default/shaped depuis `reward_shaping_comparison.json` + PNG.
+4. **Multi-env (2 passagers)** : tableau depuis `multi_summary.json` + `multi_convergence.png`.
+5. **Galerie Q-tables** : les `qtable_*.png` trouvés.
+
+`generate_report` gagne un paramètre `results_dir: str = "results"`. Taille attendue du
+rapport complet : ~1,5-1,7 Mo (10 PNG base64 + Chart.js) — acceptable pour un fichier autonome.
+
+### B. Thème sombre (méthode dataviz, palette validée)
+
+Un seul thème, sombre, assorti au dashboard web. Rôles CSS (palette de référence dataviz) :
+page `#0d0d0d`, surface `#1a1a19`, encres `#ffffff`/`#c3c2b7`/`#898781`, grille `#2c2c2a`,
+bordure `rgba(255,255,255,.10)`.
+
+Séries catégorielles (ordre FIXE, suit l'entité algorithme dans l'ordre de `summary.json`) :
+`#3987e5` (bleu), `#199e70` (aqua), `#c98500` (jaune), `#008300` (vert), `#9085e9` (violet).
+**Validée** par `validate_palette.js --mode dark --surface #1a1a19` : ALL CHECKS PASS,
+WARN CVD ΔE 10,3 (bande 8-12) sur vert↔jaune → couvert par l'encodage secondaire
+(les bar charts nomment chaque algo sur l'axe des catégories ; jamais d'identité par couleur seule).
+Graphes du run : convergence = bleu, steps = violet, histogramme = aqua.
+Marques : barres à coins arrondis 4px ancrées à la baseline, lignes 2px, grille discrète,
+texte des valeurs en encre (jamais en couleur de série), `tabular-nums` sur les colonnes.
+
+Ajouts UI : rangée de 4 **KPI tiles** en tête (reward moyen éval, steps moyens, taux de
+réussite, temps d'entraînement) ; PNG matplotlib (fond blanc) présentés dans des cadres
+clairs avec bordure pour rester lisibles sur fond sombre.
+
+### C. Tests
+
+- `load_annex` : dossier absent → None ; artefacts partiels → seuls les blocs présents ;
+  PNG 1×1 de fixture pour les images.
+- Rendu : annexe présente/absente sans crash, marqueurs du thème sombre, IDs v1 inchangés.

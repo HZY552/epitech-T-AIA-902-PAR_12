@@ -1010,3 +1010,827 @@ git commit -m "docs: document --report interactive HTML report"
 - **Placeholders** : aucun — chaque étape contient le code/commande exacts.
 - **Cohérence de types** : `generate_report` (T3) consomme les helpers T2 avec les mêmes signatures ; IDs HTML identiques entre template (T3 step 3), JS (T3 step 3) et tests (T3 step 1) ; `build_parser`/`AVAILABLE_ALGORITHMS` vérifiés dans `src/main.py`.
 - **Comptes de tests** : T1 = 1, T2 = +12 (13), T3 = +6 (19), T4 = +1 (20) ; suite finale 47 + 20 = 67.
+
+---
+
+# Extension v2 — Annexe benchmark + thème sombre
+
+> Addendum validé (spec §Addendum v2). Trois tâches supplémentaires. Palette sombre
+> validée par le validateur dataviz (ALL CHECKS PASS ; WARN CVD 10,3 vert↔jaune couvert
+> par les labels d'axe = encodage secondaire).
+
+## Contraintes v2 (s'ajoutent aux Global Constraints)
+
+- Annexe **auto-incluse** : chaque bloc apparaît seulement si ses fichiers `results/*` existent ; aucun flag CLI supplémentaire.
+- Thème **sombre unique** : page `#0d0d0d`, surface `#1a1a19`, encres `#ffffff`/`#c3c2b7`/`#898781`, grille `#2c2c2a`, bordure `rgba(255,255,255,.10)`.
+- Séries catégorielles ordre FIXE (entité = algorithme, ordre de summary.json) : `#3987e5`, `#199e70`, `#c98500`, `#008300`, `#9085e9`. Run : convergence bleu `#3987e5`, steps violet `#9085e9`, histogramme aqua `#199e70`.
+- IDs v1 inchangés (`chart-convergence`, `chart-steps`, `chart-eval-hist`, `smoothing-select`, `const DATA =`) — les tests v1 doivent continuer à passer.
+- Valeurs textuelles en encre, jamais en couleur de série ; `tabular-nums` sur les colonnes numériques.
+
+---
+
+### Task 6: Chargeurs d'annexe (`src/reporting/annex.py`) — TDD
+
+**Files:**
+- Create: `src/reporting/annex.py`
+- Test: `tests/test_report_generator.py` (ajout)
+
+**Interfaces:**
+- Consumes: rien (stdlib + pathlib).
+- Produces: `load_annex(results_dir: str = "results") -> dict | None` avec les clés :
+  `summary` (list|None), `convergence_png`/`distribution_png`/`sweep_png`/`grid_png`/`shaping_png`/`multi_png` (str base64|None), `grid` (list|None), `shaping` (dict|None), `multi` (dict|None), `qtables` (list[{"name","b64"}], possiblement vide). Retourne None si aucune donnée ni image.
+
+- [ ] **Step 1: Tests (failing)** — ajouter à `tests/test_report_generator.py` :
+
+```python
+import base64
+
+from src.reporting.annex import load_annex
+
+_PNG_1PX = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+
+
+def _make_results_dir(tmp_path, full=True):
+    root = tmp_path / "results_fixture"
+    root.mkdir()
+    (root / "summary.json").write_text(
+        '[{"algorithm": "Random", "mean_reward": -784.43, "median_reward": -780.5,'
+        ' "mean_steps": 198.98, "success_rate": 0.0, "wallclock_train_s": 0.3},'
+        ' {"algorithm": "Q-Learning", "mean_reward": 8.13, "median_reward": 8.0,'
+        ' "mean_steps": 12.87, "success_rate": 1.0, "wallclock_train_s": 6.45}]',
+        encoding="utf-8",
+    )
+    if full:
+        (root / "grid_alpha_gamma.json").write_text(
+            '[{"alpha": 0.1, "gamma": 0.99, "mean_reward": 5.2, "mean_steps": 14.1, "success_rate": 0.97}]',
+            encoding="utf-8",
+        )
+        (root / "reward_shaping_comparison.json").write_text(
+            '{"default": {"algorithm": "Q-Learning (default)", "mean_reward": -41.5,'
+            ' "median_reward": 8.0, "mean_steps": 57.46, "success_rate": 0.62},'
+            ' "shaped": {"algorithm": "Q-Learning (shaped)", "mean_reward": 2.1,'
+            ' "median_reward": 8.0, "mean_steps": 20.0, "success_rate": 0.9}}',
+            encoding="utf-8",
+        )
+        (root / "multi_summary.json").write_text(
+            '{"Random": {"algorithm": "Random (multi)", "mean_reward": -1883.32,'
+            ' "median_reward": -1946.0, "mean_steps": 479.62, "success_rate": 0.0},'
+            ' "Q-Learning": {"algorithm": "Q-Learning (multi)", "mean_reward": 3.5,'
+            ' "median_reward": 6.0, "mean_steps": 25.0, "success_rate": 0.88}}',
+            encoding="utf-8",
+        )
+        for name in (
+            "convergence.png", "reward_distribution.png", "sweep_epsilon_decay.png",
+            "grid_alpha_gamma.png", "reward_shaping_convergence.png", "multi_convergence.png",
+            "qtable_q-learning.png", "qtable_sarsa.png",
+        ):
+            (root / name).write_bytes(_PNG_1PX)
+    return root
+
+
+def test_load_annex_missing_dir_returns_none(tmp_path):
+    assert load_annex(str(tmp_path / "nope")) is None
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert load_annex(str(empty)) is None
+
+
+def test_load_annex_partial_artifacts(tmp_path):
+    root = _make_results_dir(tmp_path, full=False)
+    annex = load_annex(str(root))
+    assert annex is not None
+    assert annex["summary"][1]["algorithm"] == "Q-Learning"
+    assert annex["grid"] is None
+    assert annex["convergence_png"] is None
+    assert annex["qtables"] == []
+
+
+def test_load_annex_full_fixture(tmp_path):
+    root = _make_results_dir(tmp_path)
+    annex = load_annex(str(root))
+    assert annex["grid"][0]["alpha"] == 0.1
+    assert annex["shaping"]["default"]["mean_reward"] == -41.5
+    assert annex["multi"]["Random"]["mean_steps"] == 479.62
+    assert isinstance(annex["convergence_png"], str) and len(annex["convergence_png"]) > 0
+    names = [q["name"] for q in annex["qtables"]]
+    assert names == ["q-learning", "sarsa"]
+    assert all(q["b64"] for q in annex["qtables"])
+```
+
+- [ ] **Step 2: Vérifier l'échec** — Run: `venv/bin/python -m pytest tests/test_report_generator.py -q` → FAIL `ModuleNotFoundError: No module named 'src.reporting.annex'`.
+
+- [ ] **Step 3: Implémentation** — créer `src/reporting/annex.py` :
+
+```python
+"""Optional benchmark annex: loads results/ artifacts when they exist."""
+
+from __future__ import annotations
+
+import base64
+import json
+from pathlib import Path
+
+
+def _b64_png(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    return base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def _load_json(path: Path):
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+
+
+def load_annex(results_dir: str = "results") -> dict | None:
+    """Collect the benchmark artifacts present in results_dir.
+
+    Every key degrades to None (or [] for qtables) when its file is missing,
+    so the template can include each block independently. Returns None when
+    nothing at all is available.
+    """
+    root = Path(results_dir)
+    annex = {
+        "summary": _load_json(root / "summary.json"),
+        "convergence_png": _b64_png(root / "convergence.png"),
+        "distribution_png": _b64_png(root / "reward_distribution.png"),
+        "sweep_png": _b64_png(root / "sweep_epsilon_decay.png"),
+        "grid": _load_json(root / "grid_alpha_gamma.json"),
+        "grid_png": _b64_png(root / "grid_alpha_gamma.png"),
+        "shaping": _load_json(root / "reward_shaping_comparison.json"),
+        "shaping_png": _b64_png(root / "reward_shaping_convergence.png"),
+        "multi": _load_json(root / "multi_summary.json"),
+        "multi_png": _b64_png(root / "multi_convergence.png"),
+        "qtables": [
+            {"name": p.stem.replace("qtable_", ""), "b64": _b64_png(p)}
+            for p in sorted(root.glob("qtable_*.png"))
+        ],
+    }
+    has_content = any(
+        value for key, value in annex.items() if key != "qtables"
+    ) or bool(annex["qtables"])
+    return annex if has_content else None
+```
+
+- [ ] **Step 4: Vérifier le passage** — Run: `venv/bin/python -m pytest tests/test_report_generator.py -q` → 22 passed (19 + 3).
+- [ ] **Step 5: Suite complète puis commit**
+
+```bash
+venv/bin/python -m pytest tests/ -q   # attendu: 69 passed
+git add src/reporting/annex.py tests/test_report_generator.py
+git commit -m "feat(reporting): chargeurs annexe benchmark (results/)"
+```
+
+---
+
+### Task 7: Refonte template sombre + annexe + wiring — TDD
+
+**Files:**
+- Modify: `src/reporting/templates/report.html` (remplacement complet)
+- Modify: `src/reporting/report_generator.py` (formatters annexe + KPI + param results_dir)
+- Test: `tests/test_report_generator.py` (ajout)
+
+**Interfaces:**
+- Consumes: `load_annex` (Task 6), helpers v1.
+- Produces: `generate_report(..., results_dir: str = "results")` (nouveau paramètre keyword, défaut "results") ; nouveaux helpers `_kpi_tiles`, `_bench_rows`, `_bench_chart`, `_grid_rows`, `_dict_rows` ; marqueurs HTML stables : `id="annex-benchmark"`, `id="chart-bench-reward"`, `id="chart-bench-steps"`, `id="chart-bench-success"`, `id="annex-grid"`, `id="annex-shaping"`, `id="annex-multi"`, `id="annex-qtables"`, classe `kpi-tile`.
+
+- [ ] **Step 1: Tests (failing)** — ajouter à `tests/test_report_generator.py` :
+
+```python
+def test_generate_report_with_annex(tmp_path):
+    root = _make_results_dir(tmp_path)
+    path = generate_report(
+        algo_label="Tabular Q-Learning",
+        config=Config(algorithm="q-learning", train_episodes=50, test_episodes=10),
+        train_results=_fake_results(50),
+        eval_results=_fake_results(10, base=5.0),
+        output_dir=str(tmp_path / "out"),
+        results_dir=str(root),
+    )
+    html = path.read_text(encoding="utf-8")
+    assert 'id="annex-benchmark"' in html
+    assert 'id="chart-bench-reward"' in html
+    assert 'id="chart-bench-steps"' in html
+    assert 'id="chart-bench-success"' in html
+    assert 'id="annex-grid"' in html
+    assert 'id="annex-shaping"' in html
+    assert 'id="annex-multi"' in html
+    assert 'id="annex-qtables"' in html
+    assert "data:image/png;base64," in html
+    assert '"annexBench"' in html          # payload des bar charts
+
+
+def test_generate_report_without_annex(tmp_path):
+    empty = tmp_path / "empty_results"
+    empty.mkdir()
+    path = generate_report(
+        algo_label="Tabular Q-Learning",
+        config=Config(algorithm="q-learning", train_episodes=20, test_episodes=5),
+        train_results=_fake_results(20),
+        eval_results=_fake_results(5, base=5.0),
+        output_dir=str(tmp_path / "out"),
+        results_dir=str(empty),
+    )
+    html = path.read_text(encoding="utf-8")
+    assert 'id="annex-benchmark"' not in html
+    assert 'id="annex-qtables"' not in html
+    assert 'id="chart-convergence"' in html   # le rapport de base reste complet
+
+
+def test_report_dark_theme_and_kpis(tmp_path):
+    path = generate_report(
+        algo_label="Tabular Q-Learning",
+        config=Config(algorithm="q-learning", train_episodes=50, test_episodes=10),
+        train_results=_fake_results(50),
+        eval_results=_fake_results(10, base=5.0),
+        output_dir=str(tmp_path / "out"),
+        results_dir=str(tmp_path / "no_results"),
+    )
+    html = path.read_text(encoding="utf-8")
+    assert "--surface:#1a1a19" in html
+    assert html.count('class="kpi-tile"') == 4
+    assert "Taux de réussite" in html
+```
+
+- [ ] **Step 2: Vérifier l'échec** — Run: `venv/bin/python -m pytest tests/test_report_generator.py -q` → FAIL (`unexpected keyword argument 'results_dir'`).
+
+- [ ] **Step 3: Formatters + wiring dans `report_generator.py`**
+
+En tête, après `from src.benchmarking.metrics import ...`, ajouter :
+
+```python
+from src.reporting.annex import load_annex
+```
+
+Ajouter après `_repro_command` :
+
+```python
+def _kpi_tiles(train_m: AgentMetrics | None, eval_m: AgentMetrics | None) -> list[dict]:
+    def fmt(m, f):
+        return f(m) if m else "—"
+
+    return [
+        {"label": "Récompense moyenne (éval)", "value": fmt(eval_m, lambda m: f"{m.mean_reward:+.2f}")},
+        {"label": "Steps moyens (éval)", "value": fmt(eval_m, lambda m: f"{m.mean_steps:.1f}")},
+        {"label": "Taux de réussite", "value": fmt(eval_m, lambda m: f"{m.success_rate * 100:.0f} %")},
+        {"label": "Temps d'entraînement", "value": fmt(train_m, lambda m: f"{m.total_time_s:.1f} s")},
+    ]
+
+
+def _bench_rows(summary: list) -> list[dict]:
+    return [
+        {
+            "algo": r.get("algorithm", "?"),
+            "reward": f"{r.get('mean_reward', 0):.2f}",
+            "median": f"{r.get('median_reward', 0):.2f}",
+            "steps": f"{r.get('mean_steps', 0):.2f}",
+            "success": f"{r.get('success_rate', 0) * 100:.0f} %",
+            "wall": f"{r.get('wallclock_train_s', 0):.2f} s",
+        }
+        for r in summary
+    ]
+
+
+def _bench_chart(summary: list) -> dict:
+    return {
+        "labels": [r.get("algorithm", "?") for r in summary],
+        "reward": [round(float(r.get("mean_reward", 0)), 2) for r in summary],
+        "steps": [round(float(r.get("mean_steps", 0)), 2) for r in summary],
+        "success": [round(float(r.get("success_rate", 0)) * 100, 1) for r in summary],
+    }
+
+
+def _grid_rows(grid: list) -> list[dict]:
+    return [
+        {
+            "alpha": str(g.get("alpha")),
+            "gamma": str(g.get("gamma")),
+            "reward": f"{g.get('mean_reward', 0):.2f}",
+            "steps": f"{g.get('mean_steps', 0):.2f}",
+            "success": f"{g.get('success_rate', 0) * 100:.0f} %",
+        }
+        for g in grid
+    ]
+
+
+def _dict_rows(data: dict) -> list[dict]:
+    return [
+        {
+            "name": m.get("algorithm", key),
+            "reward": f"{m.get('mean_reward', 0):.2f}",
+            "median": f"{m.get('median_reward', 0):.2f}",
+            "steps": f"{m.get('mean_steps', 0):.2f}",
+            "success": f"{m.get('success_rate', 0) * 100:.0f} %",
+        }
+        for key, m in data.items()
+    ]
+```
+
+Remplacer la signature et le corps de `generate_report` par :
+
+```python
+def generate_report(
+    algo_label: str,
+    config: Config,
+    train_results: dict,
+    eval_results: dict,
+    output_dir: str = "results/reports",
+    results_dir: str = "results",
+) -> Path:
+    """Render a self-contained interactive HTML report for one train+eval run.
+
+    train_results / eval_results are the {"rewards", "steps", "times"} dicts
+    returned by Trainer.train() / Trainer.evaluate(). Benchmark artifacts found
+    in results_dir are embedded as an annex. Returns the report path.
+    """
+    chartjs_source = _VENDOR_CHARTJS.read_text(encoding="utf-8")
+
+    train_metrics = _metrics_or_none(algo_label, train_results, config.max_steps_per_episode)
+    eval_metrics = _metrics_or_none(algo_label, eval_results, config.max_steps_per_episode)
+
+    annex_raw = load_annex(results_dir)
+    annex = None
+    if annex_raw:
+        annex = {
+            "bench_rows": _bench_rows(annex_raw["summary"]) if annex_raw["summary"] else None,
+            "convergence_png": annex_raw["convergence_png"],
+            "distribution_png": annex_raw["distribution_png"],
+            "sweep_png": annex_raw["sweep_png"],
+            "grid_rows": _grid_rows(annex_raw["grid"]) if annex_raw["grid"] else None,
+            "grid_png": annex_raw["grid_png"],
+            "shaping_rows": _dict_rows(annex_raw["shaping"]) if annex_raw["shaping"] else None,
+            "shaping_png": annex_raw["shaping_png"],
+            "multi_rows": _dict_rows(annex_raw["multi"]) if annex_raw["multi"] else None,
+            "multi_png": annex_raw["multi_png"],
+            "qtables": annex_raw["qtables"] or None,
+        }
+
+    data = {
+        "train": {
+            "rewards": _series_payload(train_results.get("rewards", [])),
+            "steps": _series_payload(train_results.get("steps", [])),
+        },
+        "evalHist": _histogram(eval_results.get("rewards", [])),
+        "smoothing": _smoothing_options(len(train_results.get("rewards", []))),
+        "annexBench": _bench_chart(annex_raw["summary"]) if annex_raw and annex_raw["summary"] else None,
+    }
+
+    env = Environment(
+        loader=FileSystemLoader(_MODULE_DIR / "templates"),
+        autoescape=select_autoescape(["html"]),
+    )
+    html = env.get_template("report.html").render(
+        algo_label=algo_label,
+        config=config,
+        generated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+        kpi_tiles=_kpi_tiles(train_metrics, eval_metrics),
+        hyperparam_rows=_hyperparam_rows(config),
+        metrics_rows=_metrics_rows(train_metrics, eval_metrics),
+        repro_command=_repro_command(config),
+        data=data,
+        annex=annex,
+        chartjs_source=chartjs_source,
+    )
+
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{_slugify(config.algorithm)}_{time.strftime('%Y%m%d-%H%M%S')}.html"
+    path = out_dir / filename
+    path.write_text(html, encoding="utf-8")
+    return path
+```
+
+- [ ] **Step 4: Remplacer intégralement `src/reporting/templates/report.html`** par :
+
+```html
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapport — {{ algo_label }}</title>
+<script>{{ chartjs_source | safe }}</script>
+<style>
+:root {
+  --page:#0d0d0d; --surface:#1a1a19; --ink:#ffffff; --ink-2:#c3c2b7;
+  --muted:#898781; --grid:#2c2c2a; --baseline:#383835;
+  --border:rgba(255,255,255,0.10);
+  --s-blue:#3987e5; --s-aqua:#199e70; --s-yellow:#c98500; --s-green:#008300; --s-violet:#9085e9;
+}
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0;
+       color: var(--ink-2); background: var(--page); line-height: 1.5; }
+.container { max-width: 1020px; margin: 0 auto; padding: 32px 20px 56px; }
+header h1 { margin: 0 0 6px; font-size: 1.7rem; color: var(--ink); letter-spacing: -0.01em; }
+header .meta { color: var(--muted); margin: 0 0 28px; font-size: 0.95rem; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
+.kpi-tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+            padding: 16px 18px; }
+.kpi-tile .value { font-size: 1.7rem; font-weight: 650; color: var(--ink); }
+.kpi-tile .label { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+        padding: 22px; margin-bottom: 20px; }
+.card h2 { margin: 0 0 14px; font-size: 1.12rem; color: var(--ink); }
+.card h3 { margin: 18px 0 8px; font-size: 0.95rem; color: var(--ink-2); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); }
+th { color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+code.cmd { display: block; background: #0d0d0d; border: 1px solid var(--grid); color: #e6edf3;
+           padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 0.84rem; }
+.controls { margin-bottom: 10px; color: var(--muted); font-size: 0.9rem; }
+.controls select { margin-left: 6px; background: var(--page); color: var(--ink-2);
+                   border: 1px solid var(--baseline); border-radius: 6px; padding: 3px 8px; }
+.note { color: var(--muted); font-size: 0.84rem; margin-top: 10px; }
+.empty { color: var(--muted); font-style: italic; }
+canvas { max-width: 100%; }
+figure { margin: 14px 0 0; }
+figure img { display: block; width: 100%; background: #fcfcfb; border: 1px solid var(--border);
+             border-radius: 8px; padding: 8px; }
+figure figcaption { color: var(--muted); font-size: 0.82rem; margin-top: 6px; }
+.fig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.annex-sep { display: flex; align-items: center; gap: 12px; margin: 34px 0 18px;
+             color: var(--muted); font-size: 0.85rem; text-transform: uppercase;
+             letter-spacing: 0.08em; }
+.annex-sep::before, .annex-sep::after { content: ""; flex: 1; height: 1px; background: var(--grid); }
+footer { color: var(--muted); font-size: 0.85rem; text-align: center; margin-top: 36px; }
+@media (max-width: 860px) { .kpis { grid-template-columns: repeat(2, 1fr); }
+                            .fig-grid, .gallery { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+  <h1>Rapport d'entraînement — {{ algo_label }}</h1>
+  <p class="meta">Généré le {{ generated_at }} · mode <strong>{{ config.mode }}</strong> · T-AIA-902 (PAR_12)</p>
+</header>
+
+<div class="kpis">
+  {% for tile in kpi_tiles %}
+  <div class="kpi-tile"><div class="value">{{ tile.value }}</div><div class="label">{{ tile.label }}</div></div>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <h2>Configuration</h2>
+  <table>
+    <tbody>
+    {% for row in hyperparam_rows %}
+      <tr><th>{{ row.label }}</th><td>{{ row.value }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="note">Commande de reproduction :</p>
+  <code class="cmd">{{ repro_command }}</code>
+</div>
+
+<div class="card">
+  <h2>Métriques</h2>
+  <table>
+    <thead><tr><th></th><th class="num">Entraînement</th><th class="num">Évaluation</th></tr></thead>
+    <tbody>
+    {% for row in metrics_rows %}
+      <tr><th>{{ row.label }}</th><td class="num">{{ row.train }}</td><td class="num">{{ row.eval }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Convergence — récompense par épisode (entraînement)</h2>
+  {% if data.train.rewards.y %}
+  <div class="controls">Fenêtre de lissage :
+    <select id="smoothing-select">
+      {% for w in data.smoothing.options %}
+      <option value="{{ w }}"{% if w == data.smoothing.default %} selected{% endif %}>{{ w }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <canvas id="chart-convergence" height="120"></canvas>
+  {% if data.train.rewards.total > data.train.rewards.y | length %}
+  <p class="note">Série sous-échantillonnée : {{ data.train.rewards.y | length }} points affichés
+    sur {{ data.train.rewards.total }} épisodes (le lissage s'applique aux points affichés).</p>
+  {% endif %}
+  {% else %}
+  <p class="empty">Aucune donnée d'entraînement.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Steps par épisode (entraînement)</h2>
+  {% if data.train.steps.y %}
+  <canvas id="chart-steps" height="120"></canvas>
+  {% else %}
+  <p class="empty">Aucune donnée d'entraînement.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Distribution des récompenses (évaluation)</h2>
+  {% if data.evalHist.counts %}
+  <canvas id="chart-eval-hist" height="120"></canvas>
+  {% else %}
+  <p class="empty">Aucune donnée d'évaluation.</p>
+  {% endif %}
+</div>
+
+{% if annex %}
+<div class="annex-sep">Annexe — benchmarks du projet (results/)</div>
+
+{% if annex.bench_rows %}
+<div class="card" id="annex-benchmark">
+  <h2>Benchmark — comparaison des algorithmes</h2>
+  <table>
+    <thead><tr><th>Algorithme</th><th class="num">Reward moy.</th><th class="num">Reward méd.</th>
+      <th class="num">Steps moy.</th><th class="num">Réussite</th><th class="num">Train (s)</th></tr></thead>
+    <tbody>
+    {% for r in annex.bench_rows %}
+      <tr><th>{{ r.algo }}</th><td class="num">{{ r.reward }}</td><td class="num">{{ r.median }}</td>
+        <td class="num">{{ r.steps }}</td><td class="num">{{ r.success }}</td><td class="num">{{ r.wall }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <h3>Récompense moyenne (évaluation)</h3>
+  <canvas id="chart-bench-reward" height="110"></canvas>
+  <h3>Steps moyens (évaluation)</h3>
+  <canvas id="chart-bench-steps" height="110"></canvas>
+  <h3>Taux de réussite (%)</h3>
+  <canvas id="chart-bench-success" height="110"></canvas>
+  {% if annex.convergence_png or annex.distribution_png %}
+  <div class="fig-grid">
+    {% if annex.convergence_png %}
+    <figure><img src="data:image/png;base64,{{ annex.convergence_png }}" alt="Courbes de convergence par algorithme">
+      <figcaption>Convergence (moyenne glissante) — benchmark complet</figcaption></figure>
+    {% endif %}
+    {% if annex.distribution_png %}
+    <figure><img src="data:image/png;base64,{{ annex.distribution_png }}" alt="Distribution des récompenses par algorithme">
+      <figcaption>Distribution des récompenses (évaluation)</figcaption></figure>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if annex.sweep_png %}
+  <figure><img src="data:image/png;base64,{{ annex.sweep_png }}" alt="Sensibilité à epsilon decay">
+    <figcaption>Sensibilité à <code>epsilon_decay</code> (Q-Learning)</figcaption></figure>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if annex.grid_rows or annex.grid_png %}
+<div class="card" id="annex-grid">
+  <h2>Grid search α × γ (Q-Learning)</h2>
+  {% if annex.grid_rows %}
+  <table>
+    <thead><tr><th class="num">α</th><th class="num">γ</th><th class="num">Reward moy.</th>
+      <th class="num">Steps moy.</th><th class="num">Réussite</th></tr></thead>
+    <tbody>
+    {% for g in annex.grid_rows %}
+      <tr><td class="num">{{ g.alpha }}</td><td class="num">{{ g.gamma }}</td><td class="num">{{ g.reward }}</td>
+        <td class="num">{{ g.steps }}</td><td class="num">{{ g.success }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if annex.grid_png %}
+  <figure><img src="data:image/png;base64,{{ annex.grid_png }}" alt="Heatmap grid search alpha gamma">
+    <figcaption>Heatmap reward moyen par (α, γ)</figcaption></figure>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if annex.shaping_rows or annex.shaping_png %}
+<div class="card" id="annex-shaping">
+  <h2>Reward shaping — default vs Manhattan</h2>
+  {% if annex.shaping_rows %}
+  <table>
+    <thead><tr><th>Variante</th><th class="num">Reward moy.</th><th class="num">Reward méd.</th>
+      <th class="num">Steps moy.</th><th class="num">Réussite</th></tr></thead>
+    <tbody>
+    {% for s in annex.shaping_rows %}
+      <tr><th>{{ s.name }}</th><td class="num">{{ s.reward }}</td><td class="num">{{ s.median }}</td>
+        <td class="num">{{ s.steps }}</td><td class="num">{{ s.success }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if annex.shaping_png %}
+  <figure><img src="data:image/png;base64,{{ annex.shaping_png }}" alt="Convergence reward shaping">
+    <figcaption>Convergence default vs shaped</figcaption></figure>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if annex.multi_rows or annex.multi_png %}
+<div class="card" id="annex-multi">
+  <h2>Extension bonus — environnement 2 passagers (57 600 états)</h2>
+  {% if annex.multi_rows %}
+  <table>
+    <thead><tr><th>Agent</th><th class="num">Reward moy.</th><th class="num">Reward méd.</th>
+      <th class="num">Steps moy.</th><th class="num">Réussite</th></tr></thead>
+    <tbody>
+    {% for m in annex.multi_rows %}
+      <tr><th>{{ m.name }}</th><td class="num">{{ m.reward }}</td><td class="num">{{ m.median }}</td>
+        <td class="num">{{ m.steps }}</td><td class="num">{{ m.success }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if annex.multi_png %}
+  <figure><img src="data:image/png;base64,{{ annex.multi_png }}" alt="Convergence environnement multi-passagers">
+    <figcaption>Convergence sur TaxiMultiEnv</figcaption></figure>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if annex.qtables %}
+<div class="card" id="annex-qtables">
+  <h2>Heatmaps des Q-tables</h2>
+  <div class="gallery">
+    {% for q in annex.qtables %}
+    <figure><img src="data:image/png;base64,{{ q.b64 }}" alt="Q-table {{ q.name }}">
+      <figcaption>{{ q.name }}</figcaption></figure>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endif %}
+
+<footer>T-AIA-902 — Taxi Driver · Groupe PAR_12 · Epitech MSc Pro 2026</footer>
+</div>
+
+<script>
+const DATA = {{ data | tojson }};
+
+Chart.defaults.color = "#c3c2b7";
+Chart.defaults.borderColor = "#2c2c2a";
+Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+function movingAverage(values, window) {
+  if (window <= 1) return values.slice();
+  const out = [];
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i];
+    if (i >= window) sum -= values[i - window];
+    out.push(i >= window - 1 ? sum / window : null);
+  }
+  return out;
+}
+
+const charts = {};
+
+function lineChart(canvasId, series, label, color, windowSize) {
+  const ctx = document.getElementById(canvasId);
+  if (!ctx || !series.y.length) return null;
+  return new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: series.x,
+      datasets: [
+        { label: label + " (brut)", data: series.y, borderColor: color + "33",
+          backgroundColor: "transparent", borderWidth: 1, pointRadius: 0 },
+        { label: label + " (lissé, fenêtre " + windowSize + ")",
+          data: movingAverage(series.y, windowSize),
+          borderColor: color, backgroundColor: "transparent", borderWidth: 2, pointRadius: 0 },
+      ],
+    },
+    options: {
+      animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { position: "bottom" } },
+      scales: { x: { title: { display: true, text: "Épisode" }, ticks: { maxTicksLimit: 12 } } },
+    },
+  });
+}
+
+const defaultWindow = DATA.smoothing.default;
+charts.convergence = lineChart("chart-convergence", DATA.train.rewards, "Récompense", "#3987e5", defaultWindow);
+charts.steps = lineChart("chart-steps", DATA.train.steps, "Steps", "#9085e9", defaultWindow);
+
+const histCtx = document.getElementById("chart-eval-hist");
+if (histCtx && DATA.evalHist.counts.length) {
+  charts.hist = new Chart(histCtx, {
+    type: "bar",
+    data: {
+      labels: DATA.evalHist.labels,
+      datasets: [{ label: "Épisodes", data: DATA.evalHist.counts,
+                   backgroundColor: "#199e70aa", borderColor: "#199e70",
+                   borderWidth: 1, borderRadius: 4 }],
+    },
+    options: {
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { title: { display: true, text: "Récompense totale" }, ticks: { maxTicksLimit: 10 },
+             grid: { display: false } },
+        y: { title: { display: true, text: "Nombre d'épisodes" } },
+      },
+    },
+  });
+}
+
+const select = document.getElementById("smoothing-select");
+if (select) {
+  select.addEventListener("change", () => {
+    const w = parseInt(select.value, 10);
+    [["convergence", DATA.train.rewards, "Récompense"],
+     ["steps", DATA.train.steps, "Steps"]].forEach(([key, series, label]) => {
+      const chart = charts[key];
+      if (!chart) return;
+      chart.data.datasets[1].data = movingAverage(series.y, w);
+      chart.data.datasets[1].label = label + " (lissé, fenêtre " + w + ")";
+      chart.update();
+    });
+  });
+}
+
+if (DATA.annexBench) {
+  const PALETTE = ["#3987e5", "#199e70", "#c98500", "#008300", "#9085e9"];
+  const colors = DATA.annexBench.labels.map((_, i) => PALETTE[i % PALETTE.length]);
+  const benchBar = (canvasId, values, yTitle) => {
+    const ctx = document.getElementById(canvasId);
+    if (!ctx) return;
+    new Chart(ctx, {
+      type: "bar",
+      data: { labels: DATA.annexBench.labels,
+              datasets: [{ data: values, backgroundColor: colors,
+                           borderRadius: 4, maxBarThickness: 56 }] },
+      options: {
+        animation: false,
+        plugins: { legend: { display: false } },
+        scales: { x: { grid: { display: false } },
+                  y: { title: { display: true, text: yTitle } } },
+      },
+    });
+  };
+  benchBar("chart-bench-reward", DATA.annexBench.reward, "Récompense moyenne");
+  benchBar("chart-bench-steps", DATA.annexBench.steps, "Steps moyens");
+  benchBar("chart-bench-success", DATA.annexBench.success, "Réussite (%)");
+}
+</script>
+</body>
+</html>
+```
+
+- [ ] **Step 5: Vérifier le passage** — Run: `venv/bin/python -m pytest tests/test_report_generator.py -q` → 25 passed (22 + 3). Les tests v1 doivent passer sans modification.
+- [ ] **Step 6: Suite complète puis commit**
+
+```bash
+venv/bin/python -m pytest tests/ -q   # attendu: 72 passed
+git add src/reporting/ tests/test_report_generator.py
+git commit -m "feat(reporting): thème sombre + annexe benchmark interactive"
+```
+
+---
+
+### Task 8: E2E v2 + docs + rapport frais
+
+**Files:**
+- Modify: `README.md`, `AGENTS.md`, `report/RAPPORT.md`
+
+**Interfaces:** consomme le flag `--report` complet (Tasks 4-7).
+
+- [ ] **Step 1: E2E réel avec annexe**
+
+```bash
+venv/bin/python -m src.main --algorithm q-learning --train-episodes 800 \
+    --test-episodes 100 --display 0 --report
+```
+Attendu : `[*] Rapport HTML généré : results/reports/q-learning_<ts>.html`. NE PAS supprimer le fichier (destiné à l'utilisateur).
+
+- [ ] **Step 2: Inspection**
+
+```bash
+REPORT=$(ls -t results/reports/*.html | head -1)
+grep -c 'id="annex-benchmark"' "$REPORT"    # attendu: 1
+grep -c 'id="annex-qtables"' "$REPORT"      # attendu: 1
+grep -c 'data:image/png;base64,' "$REPORT"  # attendu: >= 8
+grep -c 'class="kpi-tile"' "$REPORT"        # attendu: 4
+du -h "$REPORT"                              # attendu: ~1,3-1,8 Mo
+git status --short results/                 # attendu: vide
+```
+
+- [ ] **Step 3: Docs — compte de tests 66 → 72 PARTOUT + mentions annexe/thème**
+
+1. `README.md` (~191) : `# 66 tests pytest (...)` → `# 72 tests pytest (agents/env/métriques/trainer/web/reporting)`
+2. `README.md` (~259) : `66 tests` → `72 tests` ; fin de la puce : ajouter `..., annexe benchmark auto-incluse et thème sombre.`
+3. `README.md` bloc usage : le commentaire du rapport devient `# → results/reports/q-learning_<horodatage>.html (fichier unique, thème sombre, annexe benchmark auto si results/ présent)`
+4. `AGENTS.md` (~86) : `66 pytest tests` → `72 pytest tests ... and HTML reporting (report generator, benchmark annex, CLI flag)`
+5. `AGENTS.md` bloc execution modes : commentaire → `# → single offline-ready file (dark theme; auto-embeds benchmark annex from results/ when present)`
+6. `report/RAPPORT.md` (~273) : `**66 tests passants** (62 fonctions, ...)` → `**72 tests passants** (68 fonctions, dont 2 paramétrées sur les 3 agents tabulaires → 72 cas collectés)`
+7. `report/RAPPORT.md` puce §7 reporting : ajouter `, annexe benchmark (chargeurs results/)` avant le point-virgule/point final.
+
+- [ ] **Step 4: Suite complète + vérif greps + commit**
+
+```bash
+venv/bin/python -m pytest tests/ -q                                  # attendu: 72 passed
+grep -rn "66 tests\|66 pytest\|66 cas\|62 fonctions" README.md AGENTS.md report/RAPPORT.md  # attendu: rien
+git add README.md AGENTS.md report/RAPPORT.md
+git commit -m "docs: annexe benchmark + thème sombre, 66 -> 72 tests"
+```
