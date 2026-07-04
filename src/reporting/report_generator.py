@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from src.benchmarking.metrics import AgentMetrics, compute_metrics
 from src.utils.config import Config
@@ -156,3 +157,52 @@ def _repro_command(config: Config) -> str:
         parts.append(f"--time-budget {config.time_budget}")
     parts.append("--report")
     return " ".join(parts)
+
+
+def generate_report(
+    algo_label: str,
+    config: Config,
+    train_results: dict,
+    eval_results: dict,
+    output_dir: str = "results/reports",
+) -> Path:
+    """Render a self-contained interactive HTML report for one train+eval run.
+
+    train_results / eval_results are the {"rewards", "steps", "times"} dicts
+    returned by Trainer.train() / Trainer.evaluate(). Returns the report path.
+    """
+    chartjs_source = _VENDOR_CHARTJS.read_text(encoding="utf-8")
+
+    train_metrics = _metrics_or_none(algo_label, train_results, config.max_steps_per_episode)
+    eval_metrics = _metrics_or_none(algo_label, eval_results, config.max_steps_per_episode)
+
+    data = {
+        "train": {
+            "rewards": _series_payload(train_results.get("rewards", [])),
+            "steps": _series_payload(train_results.get("steps", [])),
+        },
+        "evalHist": _histogram(eval_results.get("rewards", [])),
+        "smoothing": _smoothing_options(len(train_results.get("rewards", []))),
+    }
+
+    env = Environment(
+        loader=FileSystemLoader(_MODULE_DIR / "templates"),
+        autoescape=select_autoescape(["html"]),
+    )
+    html = env.get_template("report.html").render(
+        algo_label=algo_label,
+        config=config,
+        generated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+        hyperparam_rows=_hyperparam_rows(config),
+        metrics_rows=_metrics_rows(train_metrics, eval_metrics),
+        repro_command=_repro_command(config),
+        data=data,
+        chartjs_source=chartjs_source,
+    )
+
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{_slugify(config.algorithm)}_{time.strftime('%Y%m%d-%H%M%S')}.html"
+    path = out_dir / filename
+    path.write_text(html, encoding="utf-8")
+    return path

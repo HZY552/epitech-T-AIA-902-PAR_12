@@ -1,6 +1,7 @@
 import pytest
 from pathlib import Path
 
+from src.reporting import generate_report
 from src.reporting.report_generator import (
     _histogram,
     _hyperparam_rows,
@@ -129,3 +130,77 @@ def test_repro_command_uses_real_cli_flags():
 
     cmd_random = _repro_command(Config(algorithm="random"))
     assert "--lr" not in cmd_random
+
+
+def test_generate_report_creates_named_file(tmp_path):
+    path = generate_report(
+        algo_label="Tabular Q-Learning",
+        config=Config(algorithm="q-learning", train_episodes=50, test_episodes=10),
+        train_results=_fake_results(50),
+        eval_results=_fake_results(10, base=5.0),
+        output_dir=str(tmp_path),
+    )
+    assert path.is_file()
+    assert path.parent == tmp_path
+    import re as _re
+    assert _re.fullmatch(r"q-learning_\d{8}-\d{6}\.html", path.name)
+
+
+def test_generate_report_html_content(tmp_path):
+    path = generate_report(
+        algo_label="Tabular Q-Learning",
+        config=Config(algorithm="q-learning", train_episodes=50, test_episodes=10),
+        train_results=_fake_results(50),
+        eval_results=_fake_results(10, base=5.0),
+        output_dir=str(tmp_path),
+    )
+    html = path.read_text(encoding="utf-8")
+    # contenu
+    assert "Tabular Q-Learning" in html
+    assert "Récompense moyenne" in html
+    assert "python -m src.main" in html          # commande de reproduction
+    # interactivité : données inline + Chart.js inline + les 3 canvas + select
+    assert "const DATA =" in html
+    assert '"total": 50' in html or '"total":50' in html
+    assert "4.4.1" in html                        # Chart.js inliné
+    assert 'id="chart-convergence"' in html
+    assert 'id="chart-steps"' in html
+    assert 'id="chart-eval-hist"' in html
+    assert 'id="smoothing-select"' in html
+
+
+def test_generate_report_empty_train_no_crash(tmp_path):
+    path = generate_report(
+        algo_label="Tabular Q-Learning",
+        config=Config(algorithm="q-learning", train_episodes=0, test_episodes=10),
+        train_results={"rewards": [], "steps": [], "times": []},
+        eval_results=_fake_results(10, base=5.0),
+        output_dir=str(tmp_path),
+    )
+    html = path.read_text(encoding="utf-8")
+    assert "Aucune donnée d'entraînement" in html
+    assert "—" in html                            # colonnes train vides
+
+
+def test_generate_report_small_run(tmp_path):
+    path = generate_report(
+        algo_label="Random (Brute-force)",
+        config=Config(algorithm="random", train_episodes=10, test_episodes=5),
+        train_results=_fake_results(10),
+        eval_results=_fake_results(5),
+        output_dir=str(tmp_path),
+    )
+    assert path.is_file()
+
+
+def test_generate_report_downsamples_embedded_series(tmp_path):
+    path = generate_report(
+        algo_label="Tabular Q-Learning",
+        config=Config(algorithm="q-learning", train_episodes=5000, test_episodes=10),
+        train_results=_fake_results(5000),
+        eval_results=_fake_results(10, base=5.0),
+        output_dir=str(tmp_path),
+    )
+    html = path.read_text(encoding="utf-8")
+    assert '"total": 5000' in html or '"total":5000' in html
+    assert "sous-échantillonnée" in html          # note affichée

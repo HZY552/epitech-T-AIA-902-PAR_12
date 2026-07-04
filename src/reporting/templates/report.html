@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapport — {{ algo_label }}</title>
+<script>{{ chartjs_source | safe }}</script>
+<style>
+:root { --border:#d8dee4; --muted:#57606a; --bg:#f6f8fa; }
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0;
+       color:#1f2328; background: var(--bg); }
+.container { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+header h1 { margin: 0 0 4px; font-size: 1.6rem; }
+header .meta { color: var(--muted); margin: 0 0 24px; }
+.card { background:#fff; border:1px solid var(--border); border-radius:8px;
+        padding:20px; margin-bottom:20px; }
+.card h2 { margin-top:0; font-size:1.15rem; }
+table { border-collapse: collapse; width:100%; }
+th, td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--border); }
+th { color:var(--muted); font-weight:600; }
+td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; }
+code.cmd { display:block; background:#0d1117; color:#e6edf3; padding:12px;
+           border-radius:6px; overflow-x:auto; font-size:0.85rem; }
+.controls { margin-bottom:8px; color:var(--muted); font-size:0.9rem; }
+.note { color:var(--muted); font-size:0.85rem; margin-top:8px; }
+.empty { color:var(--muted); font-style:italic; }
+canvas { max-width:100%; }
+footer { color:var(--muted); font-size:0.85rem; text-align:center; margin-top:32px; }
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+  <h1>Rapport d'entraînement — {{ algo_label }}</h1>
+  <p class="meta">Généré le {{ generated_at }} · mode <strong>{{ config.mode }}</strong></p>
+</header>
+
+<div class="card">
+  <h2>Configuration</h2>
+  <table>
+    <tbody>
+    {% for row in hyperparam_rows %}
+      <tr><th>{{ row.label }}</th><td>{{ row.value }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="note">Commande de reproduction :</p>
+  <code class="cmd">{{ repro_command }}</code>
+</div>
+
+<div class="card">
+  <h2>Métriques</h2>
+  <table>
+    <thead><tr><th></th><th class="num">Entraînement</th><th class="num">Évaluation</th></tr></thead>
+    <tbody>
+    {% for row in metrics_rows %}
+      <tr><th>{{ row.label }}</th><td class="num">{{ row.train }}</td><td class="num">{{ row.eval }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Convergence — récompense par épisode (entraînement)</h2>
+  {% if data.train.rewards.y %}
+  <div class="controls">Fenêtre de lissage :
+    <select id="smoothing-select">
+      {% for w in data.smoothing.options %}
+      <option value="{{ w }}"{% if w == data.smoothing.default %} selected{% endif %}>{{ w }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <canvas id="chart-convergence" height="120"></canvas>
+  {% if data.train.rewards.total > data.train.rewards.y | length %}
+  <p class="note">Série sous-échantillonnée : {{ data.train.rewards.y | length }} points affichés
+    sur {{ data.train.rewards.total }} épisodes (le lissage s'applique aux points affichés).</p>
+  {% endif %}
+  {% else %}
+  <p class="empty">Aucune donnée d'entraînement.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Steps par épisode (entraînement)</h2>
+  {% if data.train.steps.y %}
+  <canvas id="chart-steps" height="120"></canvas>
+  {% else %}
+  <p class="empty">Aucune donnée d'entraînement.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Distribution des récompenses (évaluation)</h2>
+  {% if data.evalHist.counts %}
+  <canvas id="chart-eval-hist" height="120"></canvas>
+  {% else %}
+  <p class="empty">Aucune donnée d'évaluation.</p>
+  {% endif %}
+</div>
+
+<footer>T-AIA-902 — Taxi Driver · Groupe PAR_12 · Epitech MSc Pro 2026</footer>
+</div>
+
+<script>
+const DATA = {{ data | tojson }};
+
+function movingAverage(values, window) {
+  if (window <= 1) return values.slice();
+  const out = [];
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i];
+    if (i >= window) sum -= values[i - window];
+    out.push(i >= window - 1 ? sum / window : null);
+  }
+  return out;
+}
+
+const charts = {};
+
+function lineChart(canvasId, series, label, color, windowSize) {
+  const ctx = document.getElementById(canvasId);
+  if (!ctx || !series.y.length) return null;
+  return new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: series.x,
+      datasets: [
+        { label: label + " (brut)", data: series.y, borderColor: color + "33",
+          backgroundColor: "transparent", borderWidth: 1, pointRadius: 0 },
+        { label: label + " (lissé, fenêtre " + windowSize + ")",
+          data: movingAverage(series.y, windowSize),
+          borderColor: color, backgroundColor: "transparent", borderWidth: 2, pointRadius: 0 },
+      ],
+    },
+    options: {
+      animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { position: "bottom" } },
+      scales: { x: { title: { display: true, text: "Épisode" }, ticks: { maxTicksLimit: 12 } } },
+    },
+  });
+}
+
+const defaultWindow = DATA.smoothing.default;
+charts.convergence = lineChart("chart-convergence", DATA.train.rewards, "Récompense", "#0969da", defaultWindow);
+charts.steps = lineChart("chart-steps", DATA.train.steps, "Steps", "#8250df", defaultWindow);
+
+const histCtx = document.getElementById("chart-eval-hist");
+if (histCtx && DATA.evalHist.counts.length) {
+  charts.hist = new Chart(histCtx, {
+    type: "bar",
+    data: {
+      labels: DATA.evalHist.labels,
+      datasets: [{ label: "Épisodes", data: DATA.evalHist.counts,
+                   backgroundColor: "#1a7f37aa", borderColor: "#1a7f37", borderWidth: 1 }],
+    },
+    options: {
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { title: { display: true, text: "Récompense totale" }, ticks: { maxTicksLimit: 10 } },
+        y: { title: { display: true, text: "Nombre d'épisodes" } },
+      },
+    },
+  });
+}
+
+const select = document.getElementById("smoothing-select");
+if (select) {
+  select.addEventListener("change", () => {
+    const w = parseInt(select.value, 10);
+    [["convergence", DATA.train.rewards, "Récompense"],
+     ["steps", DATA.train.steps, "Steps"]].forEach(([key, series, label]) => {
+      const chart = charts[key];
+      if (!chart) return;
+      chart.data.datasets[1].data = movingAverage(series.y, w);
+      chart.data.datasets[1].label = label + " (lissé, fenêtre " + w + ")";
+      chart.update();
+    });
+  });
+}
+</script>
+</body>
+</html>
