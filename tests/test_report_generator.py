@@ -204,3 +204,11 @@ def test_generate_report_downsamples_embedded_series(tmp_path):
     html = path.read_text(encoding="utf-8")
     assert '"total": 5000' in html or '"total":5000' in html
     assert "sous-échantillonnée" in html          # note affichée
+
+
+def test_cli_report_flag():
+    from src.main import build_parser
+    parser = build_parser()
+    base = ["--train-episodes", "10", "--test-episodes", "5"]
+    assert parser.parse_args(base).report is False
+    assert parser.parse_args(base + ["--report"]).report is True
