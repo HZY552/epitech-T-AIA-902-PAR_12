@@ -1,4 +1,18 @@
+import pytest
 from pathlib import Path
+
+from src.reporting.report_generator import (
+    _histogram,
+    _hyperparam_rows,
+    _metrics_or_none,
+    _metrics_rows,
+    _repro_command,
+    _series_payload,
+    _slugify,
+    _smoothing_options,
+    MAX_POINTS,
+)
+from src.utils.config import Config
 
 VENDOR_CHARTJS = Path("src/reporting/vendor/chart.umd.min.js")
 
@@ -10,3 +24,108 @@ def test_chartjs_vendor_present_and_plausible():
     assert len(source) > 100_000          # UMD minifié ~205 Ko
     assert "4.4.1" in source              # version épinglée (= dashboard web)
     assert "</script" not in source       # sinon impossible à inliner dans <script>
+
+
+def _fake_results(n: int, base: float = -100.0) -> dict:
+    return {
+        "rewards": [base + i * 0.1 for i in range(n)],
+        "steps": [200 - (i % 50) for i in range(n)],
+        "times": [0.001] * n,
+    }
+
+
+def test_slugify():
+    assert _slugify("Q-Learning") == "q-learning"
+    assert _slugify("Deep Q-Learning (DQN)") == "deep-q-learning-dqn"
+    assert _slugify("***") == "run"
+
+
+def test_series_payload_small_series_kept_intact():
+    payload = _series_payload([1.0, 2.0, 3.0])
+    assert payload == {"x": [1, 2, 3], "y": [1.0, 2.0, 3.0], "total": 3}
+
+
+def test_series_payload_downsamples_long_series():
+    values = list(range(5000))
+    payload = _series_payload(values)
+    assert payload["total"] == 5000
+    assert len(payload["y"]) == MAX_POINTS
+    assert payload["x"][0] == 1
+    assert payload["x"][-1] == 5000
+    # strictement croissant (pas de doublons d'épisodes)
+    assert all(a < b for a, b in zip(payload["x"], payload["x"][1:]))
+    # y[i] correspond bien à values[x[i]-1]
+    assert payload["y"][0] == 0.0
+    assert payload["y"][-1] == 4999.0
+
+
+def test_smoothing_options_large_run():
+    result = _smoothing_options(5000)
+    assert result["options"] == [10, 50, 100, 200]
+    assert result["default"] == 200  # plus grande option <= 5000/5
+
+
+def test_smoothing_options_medium_run():
+    result = _smoothing_options(100)
+    assert result["options"] == [10, 50, 100]
+    assert result["default"] == 10  # seule option <= 100/5
+
+
+def test_smoothing_options_tiny_run():
+    result = _smoothing_options(3)
+    assert result["options"] == [1]
+    assert result["default"] == 1
+
+
+def test_histogram_counts_sum_to_n():
+    hist = _histogram([1.0, 1.0, 2.0, 10.0], bins=3)
+    assert sum(hist["counts"]) == 4
+    assert len(hist["labels"]) == len(hist["counts"]) == 3
+
+
+def test_histogram_empty():
+    assert _histogram([]) == {"labels": [], "counts": []}
+
+
+def test_metrics_or_none():
+    assert _metrics_or_none("X", {"rewards": [], "steps": [], "times": []}, 200) is None
+    m = _metrics_or_none("X", _fake_results(10), 200)
+    assert m is not None and m.n_episodes == 10
+
+
+def test_metrics_rows_placeholder_when_no_train():
+    eval_m = _metrics_or_none("X", _fake_results(10, base=5.0), 200)
+    rows = _metrics_rows(None, eval_m)
+    assert all(r["train"] == "—" for r in rows)
+    labels = [r["label"] for r in rows]
+    assert "Récompense moyenne" in labels
+    assert "Taux de réussite" in labels
+
+
+def test_hyperparam_rows_by_algorithm():
+    tabular = _hyperparam_rows(Config(algorithm="q-learning"))
+    labels = [r["label"] for r in tabular]
+    assert "Learning rate (alpha)" in labels
+    assert "Hidden dim" not in labels
+
+    dqn = _hyperparam_rows(Config(algorithm="dqn"))
+    dqn_labels = [r["label"] for r in dqn]
+    assert "Hidden dim" in dqn_labels
+    assert "Device" in dqn_labels
+
+    random_rows = _hyperparam_rows(Config(algorithm="random"))
+    random_labels = [r["label"] for r in random_rows]
+    assert "Learning rate (alpha)" not in random_labels
+
+
+def test_repro_command_uses_real_cli_flags():
+    cmd = _repro_command(Config(algorithm="q-learning", train_episodes=500, test_episodes=50))
+    assert cmd.startswith("python -m src.main")
+    assert "--algorithm q-learning" in cmd
+    assert "--train-episodes 500" in cmd
+    assert "--lr 0.1" in cmd
+    assert "--epsilon-decay 0.995" in cmd
+    assert "--report" in cmd
+
+    cmd_random = _repro_command(Config(algorithm="random"))
+    assert "--lr" not in cmd_random
