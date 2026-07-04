@@ -188,7 +188,7 @@ T-AIA-902-PAR_12/
 │       ├── report_generator.py     # Préparation données + rendu Jinja2
 │       ├── templates/report.html   # Template (Chart.js inliné, autonome)
 │       └── vendor/chart.umd.min.js # Chart.js 4.4.1 vendored
-├── tests/                          # 47 tests pytest (agents/env/métriques/trainer/web)
+├── tests/                          # 66 tests pytest (agents/env/métriques/trainer/web/reporting)
 ├── models/                         # Q-tables et modèles entraînés
 ├── results/                        # Graphiques et résultats de benchmark
 ├── report/                         # Document de rapport
@@ -256,7 +256,7 @@ T-AIA-902-PAR_12/
 - ✅ **Reward shaping** : potentiel Manhattan via `--reward-mode shaped`, comparaison fournie (`results/reward_shaping_*`).
 - ✅ **Grid search** `(α, γ)` sur Q-Learning (`src/benchmarking/grid_search.py`).
 - ✅ **Extension bonus du sujet** : `TaxiMultiEnv` à 2 passagers et 4 emplacements (57 600 états), benchmark dédié (`src/benchmarking/run_multi_benchmark.py`).
-- ✅ **Tests unitaires** : 47 tests `pytest` (`tests/`) couvrant agents, env, métriques, trainer (time-budget) et services web (training service, model registry, episode player).
+- ✅ **Tests unitaires** : 66 tests `pytest` (`tests/`) couvrant agents, env, métriques, trainer (time-budget), services web (training service, model registry, episode player) et rapport HTML (`src/reporting/`).
 - ✅ **Affichage d'épisodes** : `--render-mode {auto,human,ansi}` + `--step-delay`, fenêtre pygame ou rendu texte annoté.
 - ✅ **Mode time-limited réel** : `--time-budget SECONDES` arrête l'entraînement quand le budget est atteint.
 - ✅ **Visualiseur de résultats** : `python -m src.benchmarking.show_results` ouvre une fenêtre interactive parcourant tous les PNG de `results/`.

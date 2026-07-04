@@ -83,7 +83,7 @@
 - `report/RAPPORT.md` (French report, ~17 KB) covering methodology, results, hyperparameter strategy, reward shaping, grid search, bonus extension, unit tests, and conclusion
 - Bonus algorithms: `src/agents/sarsa.py`, `src/agents/monte_carlo.py` (first-visit MC)
 - Bonus environment: `src/environment/taxi_multi_env.py` (2 passengers, 57 600 states)
-- Unit tests: `tests/` — 47 pytest tests covering agents, env wrappers, multi-env, metrics, trainer (time-budget) and web services (training service, model registry, episode player)
+- Unit tests: `tests/` — 66 pytest tests covering agents, env wrappers, multi-env, metrics, trainer (time-budget), web services (training service, model registry, episode player) and HTML reporting (report generator, CLI flag)
 
 ## Implemented Algorithms
 
@@ -138,8 +138,10 @@ T-AIA-902-PAR_12/
 │   │   └── static/              # CSS (dark theme) + JS (Chart.js live updates)
 │   └── reporting/               # Interactive HTML report after training (--report)
 │       ├── report_generator.py  # Data prep + Jinja2 rendering
-│       ├── templates/report.html # Template (Chart.js inlined, self-contained)
-│       └── vendor/chart.umd.min.js # Vendored Chart.js 4.4.1
+│       ├── templates/
+│       │   └── report.html      # Template (Chart.js inlined, self-contained)
+│       └── vendor/
+│           └── chart.umd.min.js # Vendored Chart.js 4.4.1
 ├── tests/                       # pytest tests (agents, env, metrics, web services)
 ├── models/                     # Saved Q-tables and trained models
 ├── results/                    # Charts and benchmark results
