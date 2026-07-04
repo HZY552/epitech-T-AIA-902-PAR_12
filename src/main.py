@@ -110,9 +110,10 @@ def build_parser() -> argparse.ArgumentParser:
     dqn_group.add_argument("--train-freq", type=int, help="Gradient steps per env step")
     dqn_group.add_argument(
         "--device",
-        choices=["cuda", "cpu"],
-        default="cuda",
-        help="Torch device for DQN. Default: cuda (also covers ROCm/AMD via HIP).",
+        choices=["auto", "cuda", "mps", "cpu"],
+        default="auto",
+        help="Torch device for DQN. Default: auto (detects CUDA -> Apple MPS -> CPU; "
+        "AMD GPUs via the ROCm build of PyTorch expose the CUDA API).",
     )
 
     return parser
