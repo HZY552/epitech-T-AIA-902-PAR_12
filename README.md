@@ -57,6 +57,8 @@ seaborn==0.13.2
 pandas==3.0.2
 tqdm==4.67.3
 pygame-ce==2.5.7
+flask==3.1.2
+pytest==9.1.1
 ```
 
 ## Utilisation
@@ -85,7 +87,7 @@ python -m src.main --algorithm random \
 python -m src.main --algorithm sarsa --train-episodes 5000 --test-episodes 100 --display 0
 python -m src.main --algorithm monte-carlo --train-episodes 5000 --test-episodes 100 --display 0
 
-# DQN sur GPU (ROCm/AMD ou CUDA)
+# DQN — GPU auto-détecté (CUDA / Apple MPS / CPU) ; --device pour forcer
 python -m src.main --algorithm dqn --train-episodes 5000 --test-episodes 100 \
     --display 0 --save-model models/dqn_taxi.pt
 
@@ -114,6 +116,15 @@ python -m src.main --mode time-limited --algorithm q-learning \
 
 # Fenêtre interactive parcourant tous les graphes de results/
 python -m src.benchmarking.show_results
+
+# Dashboard web — entraînement live (SSE), comparaison, grid search, playback d'épisodes
+python -m src.web.app
+# Ouvre http://localhost:5001
+
+# Rapport HTML interactif du run (métriques, courbes Chart.js, reproduction)
+python -m src.main --algorithm q-learning --train-episodes 5000 \
+    --test-episodes 100 --display 0 --report
+# → results/reports/q-learning_<horodatage>.html (fichier unique, thème sombre, annexe benchmark auto si results/ présent)
 ```
 
 ### Principales options CLI
@@ -132,6 +143,7 @@ python -m src.benchmarking.show_results
 | `--step-delay`      | Délai entre étapes pendant l'affichage (s)               |
 | `--reward-mode`     | `default` ou `shaped` (potentiel Manhattan)              |
 | `--time-budget`     | Budget temps d'entraînement (s) — arrête au seuil        |
+| `--report`          | Génère un rapport HTML interactif du run dans `results/reports/` |
 
 ## Structure du projet
 
@@ -150,7 +162,7 @@ T-AIA-902-PAR_12/
 │   │   ├── q_learning.py           # Q-Learning tabulaire
 │   │   ├── sarsa.py                # SARSA (TD on-policy)
 │   │   ├── monte_carlo.py          # Monte Carlo first-visit
-│   │   └── dqn.py                  # Deep Q-Learning (PyTorch, ROCm-ready)
+│   │   └── dqn.py                  # Deep Q-Learning (PyTorch, GPU cross-platform CUDA/MPS/CPU)
 │   ├── environment/
 │   │   ├── taxi_env.py             # Wrapper Taxi-v3 (+ reward shaping)
 │   │   └── taxi_multi_env.py       # Bonus : env 2 passagers (57 600 états)
@@ -163,9 +175,21 @@ T-AIA-902-PAR_12/
 │   │   ├── compare_reward_shaping.py # default vs shaped
 │   │   ├── grid_search.py          # Grille alpha × gamma
 │   │   └── run_multi_benchmark.py  # Bonus 2 passagers
-│   └── utils/
-│       └── config.py               # Gestion des hyperparamètres
-├── tests/                          # 24 tests pytest (agents/env/metrics)
+│   ├── utils/
+│   │   └── config.py               # Gestion des hyperparamètres
+│   ├── web/                        # Dashboard Flask (localhost:5001)
+│   │   ├── app.py                  # Serveur Flask + routes
+│   │   ├── training_service.py     # Entraînement en thread + streaming SSE
+│   │   ├── model_registry.py       # Scan/chargement/évaluation des modèles
+│   │   ├── episode_player.py       # Données de playback pas-à-pas
+│   │   ├── templates/              # Vues Jinja2 (dashboard, compare, models, grid_search, playback)
+│   │   └── static/                 # CSS (thème sombre) + JS (Chart.js live)
+│   └── reporting/                  # Rapport HTML interactif post-entraînement (--report)
+│       ├── report_generator.py     # Préparation données + rendu Jinja2
+│       ├── annex.py                # Chargeurs annexe benchmark (results/)
+│       ├── templates/report.html   # Template (Chart.js inliné, autonome)
+│       └── vendor/chart.umd.min.js # Chart.js 4.4.1 vendored
+├── tests/                          # 75 tests pytest (agents/env/métriques/trainer/web/reporting)
 ├── models/                         # Q-tables et modèles entraînés
 ├── results/                        # Graphiques et résultats de benchmark
 ├── report/                         # Document de rapport
@@ -227,16 +251,17 @@ T-AIA-902-PAR_12/
 
 - ✅ **Partie 1 — Setup + Brute-force** : structure du projet, classes de base, agent aléatoire, boucle d'entraînement, configuration JSON, CLI.
 - ✅ **Partie 2 — Q-Learning tabulaire** : exploration epsilon-greedy avec décroissance, Q-table 500×6, sauvegarde/chargement.
-- ✅ **Partie 3 — Deep Q-Learning (DQN)** : MLP PyTorch (128/128), replay buffer 50k, target network synchronisé toutes les 500 mises à jour, GPU AMD via ROCm.
+- ✅ **Partie 3 — Deep Q-Learning (DQN)** : MLP PyTorch (128/128), replay buffer 50k, target network synchronisé toutes les 500 mises à jour, GPU auto-détecté cross-platform (CUDA / Apple MPS / CPU ; AMD via ROCm).
 - ✅ **Partie 4 — Benchmarking** : `src/benchmarking/{metrics,visualizer,run_benchmark}.py` — courbes de convergence, comparatifs, heatmaps Q-table, sweep d'hyperparamètre.
 - ✅ **Bonus algorithmes** : SARSA (TD on-policy) et Monte Carlo first-visit ajoutés et intégrés au benchmark.
 - ✅ **Reward shaping** : potentiel Manhattan via `--reward-mode shaped`, comparaison fournie (`results/reward_shaping_*`).
 - ✅ **Grid search** `(α, γ)` sur Q-Learning (`src/benchmarking/grid_search.py`).
 - ✅ **Extension bonus du sujet** : `TaxiMultiEnv` à 2 passagers et 4 emplacements (57 600 états), benchmark dédié (`src/benchmarking/run_multi_benchmark.py`).
-- ✅ **Tests unitaires** : 27 tests `pytest` (`tests/`) couvrant agents, env, métriques, trainer (time-budget).
+- ✅ **Tests unitaires** : 75 tests `pytest` (`tests/`) couvrant agents, env, métriques, trainer (time-budget), services web (training service, model registry, episode player) et rapport HTML (`src/reporting/`), annexe benchmark auto-incluse et thème sombre.
 - ✅ **Affichage d'épisodes** : `--render-mode {auto,human,ansi}` + `--step-delay`, fenêtre pygame ou rendu texte annoté.
 - ✅ **Mode time-limited réel** : `--time-budget SECONDES` arrête l'entraînement quand le budget est atteint.
 - ✅ **Visualiseur de résultats** : `python -m src.benchmarking.show_results` ouvre une fenêtre interactive parcourant tous les PNG de `results/`.
+- ✅ **Rapport HTML interactif** : `--report` génère un fichier autonome (Chart.js inliné) avec métriques train/eval, courbes interactives (lissage ajustable), histogramme d'évaluation et commande de reproduction.
 
 Voir [`AGENTS.md`](./AGENTS.md) pour le détail technique de chaque agent.
 

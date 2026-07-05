@@ -69,7 +69,7 @@
 - `src/agents/dqn.py` with PyTorch
 - Replay buffer (50k), target network synced every 500 updates
 - One-hot state encoding (500-dim), 2-layer MLP (128/128), Adam + SmoothL1
-- `--device cuda` by default (covers ROCm/AMD via HIP)
+- `--device auto` by default: detects CUDA -> Apple MPS -> CPU (AMD GPUs via the ROCm build of PyTorch expose the CUDA API)
 - Registered in `main.py` CLI
 
 ### Part 4 - Benchmarking + Report ✅ DONE
@@ -83,7 +83,7 @@
 - `report/RAPPORT.md` (French report, ~17 KB) covering methodology, results, hyperparameter strategy, reward shaping, grid search, bonus extension, unit tests, and conclusion
 - Bonus algorithms: `src/agents/sarsa.py`, `src/agents/monte_carlo.py` (first-visit MC)
 - Bonus environment: `src/environment/taxi_multi_env.py` (2 passengers, 57 600 states)
-- Unit tests: `tests/` — 24 pytest tests covering agents, env wrappers, multi-env, metrics
+- Unit tests: `tests/` — 75 pytest tests covering agents, env wrappers, multi-env, metrics, trainer (time-budget), web services (training service, model registry, episode player) and HTML reporting (report generator, benchmark annex, CLI flag)
 
 ## Implemented Algorithms
 
@@ -113,7 +113,7 @@ T-AIA-902-PAR_12/
 │   │   ├── q_learning.py       # Tabular Q-Learning
 │   │   ├── sarsa.py            # On-policy TD (SARSA)
 │   │   ├── monte_carlo.py      # First-visit Monte Carlo control
-│   │   └── dqn.py              # Deep Q-Learning (PyTorch, ROCm-ready)
+│   │   └── dqn.py              # Deep Q-Learning (PyTorch, GPU cross-platform CUDA/MPS/CPU)
 │   ├── environment/
 │   │   ├── __init__.py
 │   │   └── taxi_env.py         # Wrapper around Taxi-v3
@@ -136,7 +136,14 @@ T-AIA-902-PAR_12/
 │   │   ├── episode_player.py    # Step-by-step playback data
 │   │   ├── templates/           # Jinja2 HTML templates (dashboard, compare, models, grid_search, playback)
 │   │   └── static/              # CSS (dark theme) + JS (Chart.js live updates)
-│   └── tests/                   # pytest tests (agents, env, metrics, web services)
+│   └── reporting/               # Interactive HTML report after training (--report)
+│       ├── report_generator.py  # Data prep + Jinja2 rendering
+│       ├── annex.py             # Benchmark annex loaders (results/)
+│       ├── templates/
+│       │   └── report.html      # Template (Chart.js inlined, self-contained)
+│       └── vendor/
+│           └── chart.umd.min.js # Vendored Chart.js 4.4.1
+├── tests/                       # pytest tests (agents, env, metrics, web services, reporting)
 ├── models/                     # Saved Q-tables and trained models
 ├── results/                    # Charts and benchmark results
 ├── report/                     # Report document
@@ -217,7 +224,12 @@ python -m src.benchmarking.show_results
 
 # Web dashboard — interactive training, visualization, comparison, playback
 python -m src.web.app
-# Opens at http://localhost:5000
+# Opens at http://localhost:5001
+
+# Interactive HTML report for a single run (metrics, Chart.js curves, repro command)
+python -m src.main --algorithm q-learning --train-episodes 5000 \
+    --test-episodes 100 --display 0 --report
+# → single offline-ready file (dark theme; auto-embeds benchmark annex from results/ when present)
 ```
 
 ## requirements.txt
@@ -232,4 +244,5 @@ pandas==3.0.2
 tqdm==4.67.3
 pygame-ce==2.5.7
 flask==3.1.2
+pytest==9.1.1
 ```

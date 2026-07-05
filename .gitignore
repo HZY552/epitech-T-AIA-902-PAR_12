@@ -23,3 +23,6 @@ models/*.pth
 
 # Logs
 *.log
+
+# Generated training reports
+results/reports/

@@ -9,6 +9,7 @@ from src.agents import (
     DQNAgent,
 )
 from src.environment import TaxiEnvironment
+from src.reporting import generate_report
 from src.training import Trainer
 from src.utils import Config
 
@@ -110,9 +111,17 @@ def build_parser() -> argparse.ArgumentParser:
     dqn_group.add_argument("--train-freq", type=int, help="Gradient steps per env step")
     dqn_group.add_argument(
         "--device",
-        choices=["cuda", "cpu"],
-        default="cuda",
-        help="Torch device for DQN. Default: cuda (also covers ROCm/AMD via HIP).",
+        choices=["auto", "cuda", "mps", "cpu"],
+        default="auto",
+        help="Torch device for DQN. Default: auto (detects CUDA -> Apple MPS -> CPU; "
+        "AMD GPUs via the ROCm build of PyTorch expose the CUDA API).",
+    )
+
+    parser.add_argument(
+        "--report",
+        action="store_true",
+        help="Generate a self-contained interactive HTML report after evaluation "
+        "(written to results/reports/)",
     )
 
     return parser
@@ -290,6 +299,7 @@ def main():
             agent.save(args.save_model)
     else:
         print("\n[1/3] Skipping training phase (--train-episodes 0).")
+        train_results = {"rewards": [], "steps": [], "times": []}
 
     # Evaluation phase
     print(f"\n[2/3] Evaluating {agent.name} for {config.test_episodes} episodes...")
@@ -305,6 +315,16 @@ def main():
     # Restore epsilon for display/potential further use
     if hasattr(agent, "epsilon"):
         agent.epsilon = old_epsilon
+
+    # Generate the interactive HTML report if requested
+    if args.report:
+        report_path = generate_report(
+            algo_label=AVAILABLE_ALGORITHMS.get(config.algorithm, config.algorithm),
+            config=config,
+            train_results=train_results,
+            eval_results=eval_results,
+        )
+        print(f"\n[*] Rapport HTML généré : {report_path}")
 
     # Display random episodes
     print(f"\n[3/3] Displaying {config.display_episodes} random episodes "
