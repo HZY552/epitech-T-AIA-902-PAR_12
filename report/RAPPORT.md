@@ -270,7 +270,7 @@ Une suite `pytest` (`tests/`) couvre :
 - les services du dashboard web : `TrainingService` (cycle de vie du thread, streaming SSE), `ModelRegistry` (scan/chargement/évaluation) et `EpisodePlayer` (playback pas-à-pas) ;
 - le module de rapport HTML (`src/reporting/`) : helpers de données (sous-échantillonnage, histogramme, lissage), génération du fichier autonome, flag CLI `--report`, annexe benchmark (chargeurs results/).
 
-Exécution : `pytest tests/ -v` → **73 tests passants** (69 fonctions, dont 2 paramétrées sur les 3 agents tabulaires → 73 cas collectés).
+Exécution : `pytest tests/ -v` → **75 tests passants** (71 fonctions, dont 2 paramétrées sur les 3 agents tabulaires → 75 cas collectés).
 
 ## 8. Conclusion
 

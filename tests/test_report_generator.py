@@ -1,4 +1,3 @@
-import pytest
 import base64
 from pathlib import Path
 
@@ -88,6 +87,22 @@ def test_histogram_counts_sum_to_n():
 
 def test_histogram_empty():
     assert _histogram([]) == {"labels": [], "counts": []}
+
+
+def test_histogram_integer_values_get_discrete_bins():
+    hist = _histogram([4.0, 5.0, 5.0, 8.0, 8.0, 8.0, 12.0], bins=20)
+    assert hist["labels"][0] == "4"
+    assert hist["labels"][-1] == "12"
+    assert len(hist["labels"]) == 9                            # une barre par entier de 4 à 12
+    assert sum(hist["counts"]) == 7
+    assert len(set(hist["labels"])) == len(hist["labels"])     # aucun label dupliqué
+
+
+def test_histogram_wide_range_keeps_default_bins():
+    values = [float(v) for v in range(-800, 20, 4)]
+    hist = _histogram(values)
+    assert len(hist["counts"]) == 20
+    assert len(set(hist["labels"])) == len(hist["labels"])
 
 
 def test_metrics_or_none():

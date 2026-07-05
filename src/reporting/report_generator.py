@@ -43,11 +43,23 @@ def _series_payload(values: list, max_points: int = MAX_POINTS) -> dict:
 
 
 def _histogram(values: list, bins: int = 20) -> dict:
-    """Server-side histogram for the eval reward distribution chart."""
+    """Server-side histogram for the eval reward distribution chart.
+
+    Integer-valued series with a small span get one bin per integer value
+    (exact discrete distribution); everything else falls back to `bins`
+    equal-width bins with unambiguous 1-decimal labels.
+    """
     if not values:
         return {"labels": [], "counts": []}
-    counts, edges = np.histogram(np.asarray(values, dtype=np.float64), bins=bins)
-    labels = [f"{edges[i]:.0f} à {edges[i + 1]:.0f}" for i in range(len(counts))]
+    arr = np.asarray(values, dtype=np.float64)
+    span = float(arr.max() - arr.min())
+    if bool(np.all(arr == np.round(arr))) and span <= bins:
+        edges = np.arange(arr.min() - 0.5, arr.max() + 1.5)
+        counts, edges = np.histogram(arr, bins=edges)
+        labels = [f"{int(round((edges[i] + edges[i + 1]) / 2))}" for i in range(len(counts))]
+    else:
+        counts, edges = np.histogram(arr, bins=bins)
+        labels = [f"{edges[i]:.1f} à {edges[i + 1]:.1f}" for i in range(len(counts))]
     return {"labels": labels, "counts": [int(c) for c in counts]}
 
 
@@ -198,8 +210,8 @@ def _bench_chart(summary: list) -> dict:
 def _grid_rows(grid: list) -> list[dict]:
     return [
         {
-            "alpha": str(g.get("alpha")),
-            "gamma": str(g.get("gamma")),
+            "alpha": str(g["alpha"]) if g.get("alpha") is not None else "—",
+            "gamma": str(g["gamma"]) if g.get("gamma") is not None else "—",
             "reward": f"{g.get('mean_reward', 0):.2f}",
             "steps": f"{g.get('mean_steps', 0):.2f}",
             "success": f"{g.get('success_rate', 0) * 100:.0f} %",
@@ -236,6 +248,7 @@ def generate_report(
     in results_dir are embedded as an annex. Returns the report path.
     """
     chartjs_source = _VENDOR_CHARTJS.read_text(encoding="utf-8")
+    stamp = time.localtime()
 
     train_metrics = _metrics_or_none(algo_label, train_results, config.max_steps_per_episode)
     eval_metrics = _metrics_or_none(algo_label, eval_results, config.max_steps_per_episode)
@@ -274,7 +287,7 @@ def generate_report(
     html = env.get_template("report.html").render(
         algo_label=algo_label,
         config=config,
-        generated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+        generated_at=time.strftime("%Y-%m-%d %H:%M:%S", stamp),
         kpi_tiles=_kpi_tiles(train_metrics, eval_metrics),
         hyperparam_rows=_hyperparam_rows(config),
         metrics_rows=_metrics_rows(train_metrics, eval_metrics),
@@ -286,7 +299,7 @@ def generate_report(
 
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"{_slugify(config.algorithm)}_{time.strftime('%Y%m%d-%H%M%S')}.html"
+    filename = f"{_slugify(config.algorithm)}_{time.strftime('%Y%m%d-%H%M%S', stamp)}.html"
     path = out_dir / filename
     path.write_text(html, encoding="utf-8")
     return path
