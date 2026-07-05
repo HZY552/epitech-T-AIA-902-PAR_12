@@ -10,6 +10,7 @@ import numpy as np
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from src.benchmarking.metrics import AgentMetrics, compute_metrics
+from src.reporting.annex import load_annex
 from src.utils.config import Config
 
 _MODULE_DIR = Path(__file__).resolve().parent
@@ -159,22 +160,102 @@ def _repro_command(config: Config) -> str:
     return " ".join(parts)
 
 
+def _kpi_tiles(train_m: AgentMetrics | None, eval_m: AgentMetrics | None) -> list[dict]:
+    def fmt(m, f):
+        return f(m) if m else "—"
+
+    return [
+        {"label": "Récompense moyenne (éval)", "value": fmt(eval_m, lambda m: f"{m.mean_reward:+.2f}")},
+        {"label": "Steps moyens (éval)", "value": fmt(eval_m, lambda m: f"{m.mean_steps:.1f}")},
+        {"label": "Taux de réussite", "value": fmt(eval_m, lambda m: f"{m.success_rate * 100:.0f} %")},
+        {"label": "Temps d'entraînement", "value": fmt(train_m, lambda m: f"{m.total_time_s:.1f} s")},
+    ]
+
+
+def _bench_rows(summary: list) -> list[dict]:
+    return [
+        {
+            "algo": r.get("algorithm", "?"),
+            "reward": f"{r.get('mean_reward', 0):.2f}",
+            "median": f"{r.get('median_reward', 0):.2f}",
+            "steps": f"{r.get('mean_steps', 0):.2f}",
+            "success": f"{r.get('success_rate', 0) * 100:.0f} %",
+            "wall": f"{r.get('wallclock_train_s', 0):.2f} s",
+        }
+        for r in summary
+    ]
+
+
+def _bench_chart(summary: list) -> dict:
+    return {
+        "labels": [r.get("algorithm", "?") for r in summary],
+        "reward": [round(float(r.get("mean_reward", 0)), 2) for r in summary],
+        "steps": [round(float(r.get("mean_steps", 0)), 2) for r in summary],
+        "success": [round(float(r.get("success_rate", 0)) * 100, 1) for r in summary],
+    }
+
+
+def _grid_rows(grid: list) -> list[dict]:
+    return [
+        {
+            "alpha": str(g.get("alpha")),
+            "gamma": str(g.get("gamma")),
+            "reward": f"{g.get('mean_reward', 0):.2f}",
+            "steps": f"{g.get('mean_steps', 0):.2f}",
+            "success": f"{g.get('success_rate', 0) * 100:.0f} %",
+        }
+        for g in grid
+    ]
+
+
+def _dict_rows(data: dict) -> list[dict]:
+    return [
+        {
+            "name": m.get("algorithm", key),
+            "reward": f"{m.get('mean_reward', 0):.2f}",
+            "median": f"{m.get('median_reward', 0):.2f}",
+            "steps": f"{m.get('mean_steps', 0):.2f}",
+            "success": f"{m.get('success_rate', 0) * 100:.0f} %",
+        }
+        for key, m in data.items()
+    ]
+
+
 def generate_report(
     algo_label: str,
     config: Config,
     train_results: dict,
     eval_results: dict,
     output_dir: str = "results/reports",
+    results_dir: str = "results",
 ) -> Path:
     """Render a self-contained interactive HTML report for one train+eval run.
 
     train_results / eval_results are the {"rewards", "steps", "times"} dicts
-    returned by Trainer.train() / Trainer.evaluate(). Returns the report path.
+    returned by Trainer.train() / Trainer.evaluate(). Benchmark artifacts found
+    in results_dir are embedded as an annex. Returns the report path.
     """
     chartjs_source = _VENDOR_CHARTJS.read_text(encoding="utf-8")
 
     train_metrics = _metrics_or_none(algo_label, train_results, config.max_steps_per_episode)
     eval_metrics = _metrics_or_none(algo_label, eval_results, config.max_steps_per_episode)
+
+    annex_raw = load_annex(results_dir)
+    annex = None
+    if annex_raw:
+        annex = {
+            "bench_rows": _bench_rows(annex_raw["summary"]) if annex_raw["summary"] else None,
+            "convergence_png": annex_raw["convergence_png"],
+            "distribution_png": annex_raw["distribution_png"],
+            "sweep_png": annex_raw["sweep_png"],
+            "grid_rows": _grid_rows(annex_raw["grid"]) if annex_raw["grid"] else None,
+            "grid_png": annex_raw["grid_png"],
+            "shaping_rows": _dict_rows(annex_raw["shaping"]) if annex_raw["shaping"] else None,
+            "shaping_png": annex_raw["shaping_png"],
+            "multi_rows": _dict_rows(annex_raw["multi"]) if annex_raw["multi"] else None,
+            "multi_png": annex_raw["multi_png"],
+            "qtables": annex_raw["qtables"] or None,
+        }
 
     data = {
         "train": {
@@ -183,6 +264,7 @@ def generate_report(
         },
         "evalHist": _histogram(eval_results.get("rewards", [])),
         "smoothing": _smoothing_options(len(train_results.get("rewards", []))),
+        "annexBench": _bench_chart(annex_raw["summary"]) if annex_raw and annex_raw["summary"] else None,
     }
 
     env = Environment(
@@ -193,10 +275,12 @@ def generate_report(
         algo_label=algo_label,
         config=config,
         generated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+        kpi_tiles=_kpi_tiles(train_metrics, eval_metrics),
         hyperparam_rows=_hyperparam_rows(config),
         metrics_rows=_metrics_rows(train_metrics, eval_metrics),
         repro_command=_repro_command(config),
         data=data,
+        annex=annex,
         chartjs_source=chartjs_source,
     )
 

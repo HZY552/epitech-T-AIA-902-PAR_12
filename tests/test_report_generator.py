@@ -298,3 +298,58 @@ def test_load_annex_full_fixture(tmp_path):
     names = [q["name"] for q in annex["qtables"]]
     assert names == ["q-learning", "sarsa"]
     assert all(q["b64"] for q in annex["qtables"])
+
+
+def test_generate_report_with_annex(tmp_path):
+    root = _make_results_dir(tmp_path)
+    path = generate_report(
+        algo_label="Tabular Q-Learning",
+        config=Config(algorithm="q-learning", train_episodes=50, test_episodes=10),
+        train_results=_fake_results(50),
+        eval_results=_fake_results(10, base=5.0),
+        output_dir=str(tmp_path / "out"),
+        results_dir=str(root),
+    )
+    html = path.read_text(encoding="utf-8")
+    assert 'id="annex-benchmark"' in html
+    assert 'id="chart-bench-reward"' in html
+    assert 'id="chart-bench-steps"' in html
+    assert 'id="chart-bench-success"' in html
+    assert 'id="annex-grid"' in html
+    assert 'id="annex-shaping"' in html
+    assert 'id="annex-multi"' in html
+    assert 'id="annex-qtables"' in html
+    assert "data:image/png;base64," in html
+    assert '"annexBench"' in html          # payload des bar charts
+
+
+def test_generate_report_without_annex(tmp_path):
+    empty = tmp_path / "empty_results"
+    empty.mkdir()
+    path = generate_report(
+        algo_label="Tabular Q-Learning",
+        config=Config(algorithm="q-learning", train_episodes=20, test_episodes=5),
+        train_results=_fake_results(20),
+        eval_results=_fake_results(5, base=5.0),
+        output_dir=str(tmp_path / "out"),
+        results_dir=str(empty),
+    )
+    html = path.read_text(encoding="utf-8")
+    assert 'id="annex-benchmark"' not in html
+    assert 'id="annex-qtables"' not in html
+    assert 'id="chart-convergence"' in html   # le rapport de base reste complet
+
+
+def test_report_dark_theme_and_kpis(tmp_path):
+    path = generate_report(
+        algo_label="Tabular Q-Learning",
+        config=Config(algorithm="q-learning", train_episodes=50, test_episodes=10),
+        train_results=_fake_results(50),
+        eval_results=_fake_results(10, base=5.0),
+        output_dir=str(tmp_path / "out"),
+        results_dir=str(tmp_path / "no_results"),
+    )
+    html = path.read_text(encoding="utf-8")
+    assert "--surface:#1a1a19" in html
+    assert html.count('class="kpi-tile"') == 4
+    assert "Taux de réussite" in html
