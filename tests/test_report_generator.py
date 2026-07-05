@@ -276,6 +276,18 @@ def test_load_annex_partial_artifacts(tmp_path):
     assert annex["qtables"] == []
 
 
+def test_load_annex_corrupt_json_treated_as_absent(tmp_path):
+    root = tmp_path / "corrupt"
+    root.mkdir()
+    (root / "summary.json").write_bytes(b"\xff\xfe\x00\x01 not json at all")
+    (root / "grid_alpha_gamma.json").write_text("{broken json", encoding="utf-8")
+    (root / "convergence.png").write_bytes(_PNG_1PX)
+    annex = load_annex(str(root))
+    assert annex is not None                 # le PNG suffit à créer l'annexe
+    assert annex["summary"] is None          # binaire non-UTF-8 -> absent
+    assert annex["grid"] is None             # JSON invalide -> absent
+
+
 def test_load_annex_full_fixture(tmp_path):
     root = _make_results_dir(tmp_path)
     annex = load_annex(str(root))
