@@ -186,6 +186,7 @@ T-AIA-902-PAR_12/
 │   │   └── static/                 # CSS (thème sombre) + JS (Chart.js live)
 │   └── reporting/                  # Rapport HTML interactif post-entraînement (--report)
 │       ├── report_generator.py     # Préparation données + rendu Jinja2
+│       ├── annex.py                # Chargeurs annexe benchmark (results/)
 │       ├── templates/report.html   # Template (Chart.js inliné, autonome)
 │       └── vendor/chart.umd.min.js # Chart.js 4.4.1 vendored
 ├── tests/                          # 75 tests pytest (agents/env/métriques/trainer/web/reporting)

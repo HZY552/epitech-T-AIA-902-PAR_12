@@ -138,6 +138,7 @@ T-AIA-902-PAR_12/
 │   │   └── static/              # CSS (dark theme) + JS (Chart.js live updates)
 │   └── reporting/               # Interactive HTML report after training (--report)
 │       ├── report_generator.py  # Data prep + Jinja2 rendering
+│       ├── annex.py             # Benchmark annex loaders (results/)
 │       ├── templates/
 │       │   └── report.html      # Template (Chart.js inlined, self-contained)
 │       └── vendor/
