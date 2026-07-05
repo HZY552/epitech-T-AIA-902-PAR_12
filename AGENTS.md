@@ -83,7 +83,7 @@
 - `report/RAPPORT.md` (French report, ~17 KB) covering methodology, results, hyperparameter strategy, reward shaping, grid search, bonus extension, unit tests, and conclusion
 - Bonus algorithms: `src/agents/sarsa.py`, `src/agents/monte_carlo.py` (first-visit MC)
 - Bonus environment: `src/environment/taxi_multi_env.py` (2 passengers, 57 600 states)
-- Unit tests: `tests/` — 66 pytest tests covering agents, env wrappers, multi-env, metrics, trainer (time-budget), web services (training service, model registry, episode player) and HTML reporting (report generator, CLI flag)
+- Unit tests: `tests/` — 73 pytest tests covering agents, env wrappers, multi-env, metrics, trainer (time-budget), web services (training service, model registry, episode player) and HTML reporting (report generator, benchmark annex, CLI flag)
 
 ## Implemented Algorithms
 
@@ -228,7 +228,7 @@ python -m src.web.app
 # Interactive HTML report for a single run (metrics, Chart.js curves, repro command)
 python -m src.main --algorithm q-learning --train-episodes 5000 \
     --test-episodes 100 --display 0 --report
-# → results/reports/q-learning_<timestamp>.html (single offline-ready file)
+# → single offline-ready file (dark theme; auto-embeds benchmark annex from results/ when present)
 ```
 
 ## requirements.txt
