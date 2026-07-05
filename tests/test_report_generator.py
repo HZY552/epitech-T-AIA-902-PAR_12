@@ -1,7 +1,9 @@
 import pytest
+import base64
 from pathlib import Path
 
 from src.reporting import generate_report
+from src.reporting.annex import load_annex
 from src.reporting.report_generator import (
     _histogram,
     _hyperparam_rows,
@@ -212,3 +214,75 @@ def test_cli_report_flag():
     base = ["--train-episodes", "10", "--test-episodes", "5"]
     assert parser.parse_args(base).report is False
     assert parser.parse_args(base + ["--report"]).report is True
+
+
+_PNG_1PX = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+
+
+def _make_results_dir(tmp_path, full=True):
+    root = tmp_path / "results_fixture"
+    root.mkdir()
+    (root / "summary.json").write_text(
+        '[{"algorithm": "Random", "mean_reward": -784.43, "median_reward": -780.5,'
+        ' "mean_steps": 198.98, "success_rate": 0.0, "wallclock_train_s": 0.3},'
+        ' {"algorithm": "Q-Learning", "mean_reward": 8.13, "median_reward": 8.0,'
+        ' "mean_steps": 12.87, "success_rate": 1.0, "wallclock_train_s": 6.45}]',
+        encoding="utf-8",
+    )
+    if full:
+        (root / "grid_alpha_gamma.json").write_text(
+            '[{"alpha": 0.1, "gamma": 0.99, "mean_reward": 5.2, "mean_steps": 14.1, "success_rate": 0.97}]',
+            encoding="utf-8",
+        )
+        (root / "reward_shaping_comparison.json").write_text(
+            '{"default": {"algorithm": "Q-Learning (default)", "mean_reward": -41.5,'
+            ' "median_reward": 8.0, "mean_steps": 57.46, "success_rate": 0.62},'
+            ' "shaped": {"algorithm": "Q-Learning (shaped)", "mean_reward": 2.1,'
+            ' "median_reward": 8.0, "mean_steps": 20.0, "success_rate": 0.9}}',
+            encoding="utf-8",
+        )
+        (root / "multi_summary.json").write_text(
+            '{"Random": {"algorithm": "Random (multi)", "mean_reward": -1883.32,'
+            ' "median_reward": -1946.0, "mean_steps": 479.62, "success_rate": 0.0},'
+            ' "Q-Learning": {"algorithm": "Q-Learning (multi)", "mean_reward": 3.5,'
+            ' "median_reward": 6.0, "mean_steps": 25.0, "success_rate": 0.88}}',
+            encoding="utf-8",
+        )
+        for name in (
+            "convergence.png", "reward_distribution.png", "sweep_epsilon_decay.png",
+            "grid_alpha_gamma.png", "reward_shaping_convergence.png", "multi_convergence.png",
+            "qtable_q-learning.png", "qtable_sarsa.png",
+        ):
+            (root / name).write_bytes(_PNG_1PX)
+    return root
+
+
+def test_load_annex_missing_dir_returns_none(tmp_path):
+    assert load_annex(str(tmp_path / "nope")) is None
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert load_annex(str(empty)) is None
+
+
+def test_load_annex_partial_artifacts(tmp_path):
+    root = _make_results_dir(tmp_path, full=False)
+    annex = load_annex(str(root))
+    assert annex is not None
+    assert annex["summary"][1]["algorithm"] == "Q-Learning"
+    assert annex["grid"] is None
+    assert annex["convergence_png"] is None
+    assert annex["qtables"] == []
+
+
+def test_load_annex_full_fixture(tmp_path):
+    root = _make_results_dir(tmp_path)
+    annex = load_annex(str(root))
+    assert annex["grid"][0]["alpha"] == 0.1
+    assert annex["shaping"]["default"]["mean_reward"] == -41.5
+    assert annex["multi"]["Random"]["mean_steps"] == 479.62
+    assert isinstance(annex["convergence_png"], str) and len(annex["convergence_png"]) > 0
+    names = [q["name"] for q in annex["qtables"]]
+    assert names == ["q-learning", "sarsa"]
+    assert all(q["b64"] for q in annex["qtables"])
