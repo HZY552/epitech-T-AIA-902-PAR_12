@@ -1,3 +1,4 @@
+from math import ceil
 from pathlib import Path
 
 import matplotlib
@@ -110,6 +111,94 @@ def plot_qtable_heatmap(q_table: np.ndarray, output_path: str, title: str = "Q-t
     fig.tight_layout()
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=120)
+    plt.close(fig)
+
+
+def plot_training_time(train_times: dict[str, float], output_path: str):
+    """Bar chart of wall-clock training cost per algorithm (log scale).
+
+    Highlights the central trade-off of the project: DQN reaches the same
+    final policy as tabular Q-Learning but costs ~70x more to train.
+    """
+    names = list(train_times.keys())
+    # Clamp for the log axis; keep the true value for the annotation.
+    times = [max(float(train_times[n]), 1e-3) for n in names]
+
+    fig, ax = plt.subplots(figsize=(11, 6))
+    bars = ax.bar(names, times, color=PALETTE[: len(names)])
+    ax.set_yscale("log")
+    ax.set_ylabel("Temps d'entraînement (s, échelle log)")
+    ax.set_title("Coût d'entraînement par algorithme")
+    for bar, name in zip(bars, names):
+        real = float(train_times[name])
+        label = f"{real:.1f}s" if real >= 1 else f"{real:.2f}s"
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height(),
+            label,
+            ha="center",
+            va="bottom",
+            fontsize=12,
+        )
+    for label in ax.get_xticklabels():
+        label.set_rotation(20)
+        label.set_ha("right")
+    fig.tight_layout()
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=120)
+    plt.close(fig)
+
+
+def plot_reward_histograms(
+    eval_rewards: dict[str, list[float]],
+    output_path: str,
+    bins: int = 25,
+):
+    """Small-multiples histogram of per-episode evaluation rewards.
+
+    Makes the Monte Carlo bimodality explicit (a cluster near the optimum and
+    a cluster of truncated failures) versus the unimodal TD/DQN agents.
+    """
+    names = list(eval_rewards.keys())
+    n = len(names)
+    ncols = min(3, n)
+    nrows = ceil(n / ncols)
+
+    fig, axes = plt.subplots(
+        nrows, ncols, figsize=(6 * ncols, 4.2 * nrows), squeeze=False
+    )
+    for i, name in enumerate(names):
+        ax = axes[i // ncols][i % ncols]
+        data = np.asarray(eval_rewards[name], dtype=np.float64)
+        ax.hist(
+            data,
+            bins=bins,
+            color=PALETTE[i % len(PALETTE)],
+            alpha=0.8,
+            edgecolor="white",
+        )
+        mean_v = float(data.mean())
+        med_v = float(np.median(data))
+        ax.axvline(mean_v, color="red", linestyle="--", linewidth=1.5,
+                   label=f"moyenne = {mean_v:.1f}")
+        ax.axvline(med_v, color="black", linestyle=":", linewidth=1.5,
+                   label=f"médiane = {med_v:.1f}")
+        ax.set_title(name)
+        ax.set_xlabel("Récompense (épisode)")
+        ax.set_ylabel("Fréquence")
+        ax.legend(fontsize=9)
+
+    for j in range(n, nrows * ncols):
+        axes[j // ncols][j % ncols].axis("off")
+
+    fig.suptitle(
+        "Distribution des récompenses en évaluation "
+        "(bimodalité Monte Carlo vs agents unimodaux)",
+        y=1.0,
+    )
+    fig.tight_layout()
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=120, bbox_inches="tight")
     plt.close(fig)
 
 

@@ -31,6 +31,8 @@ from src.benchmarking.visualizer import (
     plot_hparam_sweep,
     plot_qtable_heatmap,
     plot_reward_distribution,
+    plot_reward_histograms,
+    plot_training_time,
 )
 from src.environment import TaxiEnvironment
 from src.training import Trainer
@@ -191,6 +193,13 @@ def main():
 
     plot_reward_distribution(eval_rewards, str(output_dir / "reward_distribution.png"))
     print(f"[saved] reward distribution plot")
+
+    train_times = {row["algorithm"]: row["wallclock_train_s"] for row in summary_rows}
+    plot_training_time(train_times, str(output_dir / "training_time.png"))
+    print(f"[saved] training time plot")
+
+    plot_reward_histograms(eval_rewards, str(output_dir / "reward_histograms.png"))
+    print(f"[saved] reward histograms plot")
 
     for name, agent in agents.items():
         if hasattr(agent, "q_table"):

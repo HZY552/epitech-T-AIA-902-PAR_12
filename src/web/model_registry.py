@@ -32,6 +32,11 @@ _ALGO_MAP: dict[str, type[BaseAgent]] = {
 }
 
 
+# Only these files are treated as saved models; anything else in the
+# directory (e.g. the .gitkeep placeholder) is ignored by list_models().
+_MODEL_EXTENSIONS = (".pkl", ".pt", ".npy", ".npz")
+
+
 # Default models directory
 DEFAULT_MODELS_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
@@ -69,6 +74,13 @@ class ModelRegistry:
             return models
 
         for filename in sorted(os.listdir(self.models_dir)):
+            # Skip hidden/placeholder files (.gitkeep, .DS_Store, ...) and any
+            # file that isn't a recognized model artifact.
+            if filename.startswith("."):
+                continue
+            if not filename.lower().endswith(_MODEL_EXTENSIONS):
+                continue
+
             filepath = os.path.join(self.models_dir, filename)
             if not os.path.isfile(filepath):
                 continue

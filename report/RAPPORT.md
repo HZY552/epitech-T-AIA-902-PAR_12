@@ -89,6 +89,8 @@ Configuration : seed = 42, `epsilon_decay = 0.995`, `gamma = 0.99`, `alpha = 0.1
 
 Source : `results/summary.csv` / `results/summary.json`. Figures : `results/eval_comparison.png`, `results/reward_distribution.png`.
 
+Le **coût d'entraînement** de chaque algorithme (colonne « Train wall ») est visualisé en échelle logarithmique dans `results/training_time.png` : il met en évidence l'écart d'un facteur ~70 entre le DQN (470 s) et les méthodes tabulaires (5-7 s) pour une qualité finale identique. La **distribution détaillée** des récompenses par épisode (histogrammes) est disponible dans `results/reward_histograms.png`, qui rend explicite la bimodalité de Monte Carlo (cf. §4.1).
+
 ### 3.2 Courbe de convergence
 
 `results/convergence.png` superpose la récompense moyenne lissée (fenêtre = 100) durant l'entraînement pour Q-Learning, SARSA, Monte Carlo et DQN. Constats :
@@ -123,7 +125,7 @@ Source : `results/summary.csv` / `results/summary.json`. Figures : `results/eval
 
 **SARSA** donne des résultats équivalents à Q-Learning ; en pratique sur Taxi-v3 la différence on-policy / off-policy n'est pas mesurable car la politique optimale ne dépend pas du chemin d'exploration.
 
-**Monte Carlo** présente un comportement intéressant et asymétrique : médiane des étapes = 17 (proche de l'optimum 13), mais moyenne = 94,75 et taux de réussite seulement 55 %. La distribution est **bimodale** :
+**Monte Carlo** présente un comportement intéressant et asymétrique : médiane des étapes = 17 (proche de l'optimum 13), mais moyenne = 94,75 et taux de réussite seulement 55 %. La distribution est **bimodale** (visible dans `results/reward_histograms.png` : un pic à ~-200 pour les épisodes tronqués et un pic près de l'optimum, la moyenne rouge tombant dans le creux entre les deux modes) :
 
 - ~55 % des épisodes terminent en ~13-20 pas avec une récompense ~+8 (politique optimale apprise) ;
 - ~45 % des épisodes échouent en plafonnant à 200 pas, indiquant des états initiaux pour lesquels la Q-table n'a jamais été mise à jour (ou mal estimée).
@@ -312,6 +314,8 @@ python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 1
 | `results/convergence.png`                     | Courbes de convergence par algorithme                    |
 | `results/eval_comparison.png`                 | Comparaison reward / steps / réussite                    |
 | `results/reward_distribution.png`             | Boxplot des récompenses                                  |
+| `results/training_time.png`                   | Coût d'entraînement par algorithme (échelle log)         |
+| `results/reward_histograms.png`               | Histogrammes des récompenses (bimodalité Monte Carlo)    |
 | `results/qtable_*.png`                        | Heatmaps des Q-tables tabulaires                         |
 | `results/sweep_epsilon_decay.png`             | Sensibilité à `epsilon_decay`                            |
 | `results/grid_alpha_gamma.png` / `.json`      | Heatmaps de la grille `(α, γ)`                           |
@@ -326,6 +330,10 @@ python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 1
 ```bash
 # Benchmark principal (5 agents Taxi-v3 + sweep epsilon_decay)
 python -m src.benchmarking.run_benchmark --train-episodes 5000 --eval-episodes 100
+
+# Régénérer training_time.png + reward_histograms.png sans réentraîner
+# (à lancer dès que results/summary.json et results/raw_eval.json sont à jour)
+python -m src.benchmarking.plot_from_results
 
 # Comparaison reward shaping
 python -m src.benchmarking.compare_reward_shaping --episodes 2000
