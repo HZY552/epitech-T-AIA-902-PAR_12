@@ -19,13 +19,29 @@ class Config:
     epsilon_decay: float = 0.995
     epsilon_min: float = 0.01
 
+    # DQN-specific defaults
+    dqn_learning_rate: float = 5e-4
+    dqn_hidden_dim: int = 128
+    dqn_batch_size: int = 64
+    dqn_buffer_size: int = 50_000
+    dqn_min_buffer: int = 1_000
+    dqn_target_update: int = 500    # gradient steps between target sync
+    dqn_train_freq: int = 4         # env steps between gradient updates
+    device: str = "auto"            # "auto" (detect CUDA/MPS/CPU), "cuda", "mps", or "cpu"
+
     # Mode
     mode: str = "user"  # "user" or "time-limited"
-    algorithm: str = "random"  # "random", "q-learning", "dqn"
+    algorithm: str = "random"  # "random", "q-learning", "sarsa", "monte-carlo", "dqn"
+    reward_mode: str = "default"  # "default" (native Taxi-v3) or "shaped" (Manhattan potential)
 
     # Display
     display_episodes: int = 3
     verbose: bool = True
+    render_mode: str = "auto"   # "auto", "human" (pygame window) or "ansi" (terminal)
+    step_delay: float = 0.4
+
+    # Optional wall-clock training budget (overrides train_episodes when reached).
+    time_budget: float | None = None
 
     # Time-limited mode optimized defaults
     @staticmethod
@@ -37,6 +53,13 @@ class Config:
             epsilon=1.0,
             epsilon_decay=0.999,
             epsilon_min=0.01,
+            dqn_learning_rate=5e-4,
+            dqn_hidden_dim=128,
+            dqn_batch_size=64,
+            dqn_buffer_size=50_000,
+            dqn_min_buffer=1_000,
+            dqn_target_update=500,
+            dqn_train_freq=4,
             mode="time-limited",
         )
 

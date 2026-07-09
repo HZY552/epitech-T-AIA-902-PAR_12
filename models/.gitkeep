@@ -1,0 +1,2 @@
+# Répertoire des modèles entraînés (Q-tables .pkl, DQN .pt).
+# Le contenu est ignoré par git (voir .gitignore) ; ce fichier préserve le dossier.

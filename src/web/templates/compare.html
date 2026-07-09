@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}Compare — Taxi RL{% endblock %}
+
+{% block content %}
+<h1>Algorithm Comparison</h1>
+
+<div class="card">
+    <h2>Select Algorithms</h2>
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 20px;">
+        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+            <input type="checkbox" class="algo-check" value="random"> Random
+        </label>
+        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+            <input type="checkbox" class="algo-check" value="q-learning" checked> Q-Learning
+        </label>
+        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+            <input type="checkbox" class="algo-check" value="sarsa" checked> SARSA
+        </label>
+        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+            <input type="checkbox" class="algo-check" value="monte-carlo"> Monte Carlo
+        </label>
+        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+            <input type="checkbox" class="algo-check" value="dqn"> DQN
+        </label>
+    </div>
+
+    <div style="display: flex; gap: 16px; align-items: end;">
+        <div>
+            <label for="compare-episodes">Training Episodes</label>
+            <div class="slider-row">
+                <input type="range" id="compare-episodes" min="100" max="10000"
+                       step="100" value="500">
+                <span class="slider-value" id="compare-episodes-val">500</span>
+            </div>
+        </div>
+        <button class="btn btn-primary" id="compare-btn" onclick="runComparison()">
+            Run Comparison
+        </button>
+    </div>
+    <p id="compare-status" style="color: var(--text-secondary); font-size: 13px; margin-top: 12px;"></p>
+</div>
+
+<div id="results-section" style="display: none;">
+    <div class="card">
+        <h2>Convergence Curves</h2>
+        <div class="chart-container">
+            <canvas id="convergence-chart"></canvas>
+        </div>
+    </div>
+    <div class="card">
+        <h2>Evaluation Comparison</h2>
+        <div class="chart-container">
+            <canvas id="comparison-chart"></canvas>
+        </div>
+    </div>
+    <div class="card">
+        <h2>Reward Distribution (Evaluation)</h2>
+        <div class="chart-container">
+            <canvas id="distribution-chart"></canvas>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/compare.js') }}"></script>
+{% endblock %}

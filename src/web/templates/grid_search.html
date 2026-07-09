@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block title %}Grid Search — Taxi RL{% endblock %}
+
+{% block content %}
+<h1>Hyperparameter Grid Search</h1>
+<p style="color: var(--text-secondary); margin-bottom: 20px;">
+    Grid search over Learning Rate (alpha) x Discount Factor (gamma) for Q-Learning.
+</p>
+
+<div class="card">
+    <h2>Search Parameters</h2>
+    <div class="form-grid">
+        <div>
+            <label for="alpha-min">Alpha Min</label>
+            <input type="number" id="alpha-min" value="0.05" step="0.01" min="0.01" max="1">
+        </div>
+        <div>
+            <label for="alpha-max">Alpha Max</label>
+            <input type="number" id="alpha-max" value="0.5" step="0.01" min="0.01" max="1">
+        </div>
+        <div>
+            <label for="alpha-steps">Alpha Steps</label>
+            <input type="number" id="alpha-steps" value="4" step="1" min="2" max="10">
+        </div>
+        <div>
+            <label for="gamma-min">Gamma Min</label>
+            <input type="number" id="gamma-min" value="0.9" step="0.01" min="0.5" max="1">
+        </div>
+        <div>
+            <label for="gamma-max">Gamma Max</label>
+            <input type="number" id="gamma-max" value="0.99" step="0.01" min="0.5" max="1">
+        </div>
+        <div>
+            <label for="gamma-steps">Gamma Steps</label>
+            <input type="number" id="gamma-steps" value="3" step="1" min="2" max="10">
+        </div>
+        <div>
+            <label for="gs-episodes">Training Episodes (per cell)</label>
+            <div class="slider-row">
+                <input type="range" id="gs-episodes" min="100" max="5000"
+                       step="100" value="300">
+                <span class="slider-value" id="gs-episodes-val">300</span>
+            </div>
+        </div>
+    </div>
+    <div style="margin-top: 20px;">
+        <button class="btn btn-primary" id="gs-btn" onclick="runGridSearch()">
+            Run Grid Search
+        </button>
+    </div>
+    <p id="gs-status" style="color: var(--text-secondary); font-size: 13px; margin-top: 12px;"></p>
+</div>
+
+<div id="gs-results" style="display: none;">
+    <div class="card">
+        <h2>Reward Heatmap (alpha x gamma)</h2>
+        <p style="color: var(--text-secondary); font-size: 13px;">
+            Hover over cells to see exact values.
+        </p>
+        <canvas id="gs-canvas" width="600" height="400"
+                style="cursor: crosshair;"></canvas>
+    </div>
+    <div class="card">
+        <h2>Detailed Results</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Alpha</th>
+                    <th>Gamma</th>
+                    <th>Mean Reward</th>
+                    <th>Mean Steps</th>
+                    <th>Success Rate</th>
+                </tr>
+            </thead>
+            <tbody id="gs-table-body"></tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/grid_search.js') }}"></script>
+{% endblock %}

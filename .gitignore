@@ -7,6 +7,7 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+.pytest_cache/
 
 # Saved models and Q-tables (too large for git)
 models/*.pkl
@@ -22,3 +23,6 @@ models/*.pth
 
 # Logs
 *.log
+
+# Generated training reports
+results/reports/

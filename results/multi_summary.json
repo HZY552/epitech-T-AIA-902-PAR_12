@@ -1,0 +1,44 @@
+{
+  "Random": {
+    "algorithm": "Random (multi)",
+    "n_episodes": 200,
+    "mean_reward": -1883.32,
+    "median_reward": -1946.0,
+    "std_reward": 280.1101169183291,
+    "mean_steps": 479.62,
+    "median_steps": 500.0,
+    "std_steps": 62.03833975857187,
+    "mean_time_ms": 0.631793737411499,
+    "success_rate": 0.0,
+    "total_time_s": 0.1263587474822998,
+    "wallclock_train_s": 0.0
+  },
+  "Q-Learning (default)": {
+    "algorithm": "Q-Learning default (multi)",
+    "n_episodes": 200,
+    "mean_reward": 20.25,
+    "median_reward": 20.0,
+    "std_reward": 3.978379066906521,
+    "mean_steps": 21.75,
+    "median_steps": 22.0,
+    "std_steps": 3.978379066906521,
+    "mean_time_ms": 0.07452964782714844,
+    "success_rate": 1.0,
+    "total_time_s": 0.014905929565429688,
+    "wallclock_train_s": 25.14
+  },
+  "Q-Learning (shaped)": {
+    "algorithm": "Q-Learning shaped (multi)",
+    "n_episodes": 200,
+    "mean_reward": 20.56,
+    "median_reward": 21.0,
+    "std_reward": 4.2197630265217505,
+    "mean_steps": 21.44,
+    "median_steps": 21.0,
+    "std_steps": 4.2197630265217505,
+    "mean_time_ms": 0.06911635398864746,
+    "success_rate": 1.0,
+    "total_time_s": 0.013823270797729492,
+    "wallclock_train_s": 31.24
+  }
+}

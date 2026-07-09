@@ -1,0 +1,30 @@
+{
+  "default": {
+    "algorithm": "Q-Learning (default)",
+    "n_episodes": 100,
+    "mean_reward": -41.5,
+    "median_reward": 8.0,
+    "std_reward": 89.09169433791233,
+    "mean_steps": 57.46,
+    "median_steps": 13.0,
+    "std_steps": 80.1254541328784,
+    "mean_time_ms": 1.027669906616211,
+    "success_rate": 0.76,
+    "total_time_s": 0.1027669906616211,
+    "train_wall_s": 5.31
+  },
+  "shaped": {
+    "algorithm": "Q-Learning (shaped)",
+    "n_episodes": 100,
+    "mean_reward": -4.03,
+    "median_reward": 8.0,
+    "std_reward": 49.57448033010533,
+    "mean_steps": 23.77,
+    "median_steps": 13.0,
+    "std_steps": 44.59436175123487,
+    "mean_time_ms": 0.4335808753967285,
+    "success_rate": 0.94,
+    "total_time_s": 0.04335808753967285,
+    "train_wall_s": 5.21
+  }
+}

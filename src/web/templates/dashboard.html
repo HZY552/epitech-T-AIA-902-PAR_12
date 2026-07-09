@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — Taxi RL{% endblock %}
+
+{% block content %}
+<h1>Training Dashboard</h1>
+
+<div style="display: grid; grid-template-columns: 320px 1fr; gap: 24px; align-items: start;">
+
+    <!-- Left sidebar: controls -->
+    <div class="card">
+        <h2>Configuration</h2>
+
+        <div style="margin-bottom: 16px;">
+            <label for="algorithm">Algorithm</label>
+            <select id="algorithm" onchange="onAlgorithmChange()">
+                <option value="random">Random (Brute-force)</option>
+                <option value="q-learning">Tabular Q-Learning</option>
+                <option value="sarsa">SARSA</option>
+                <option value="monte-carlo">Monte Carlo (first-visit)</option>
+                <option value="dqn">Deep Q-Learning (DQN)</option>
+            </select>
+        </div>
+
+        <div id="hyperparams-container">
+            <!-- Dynamically populated by JS based on algorithm -->
+        </div>
+
+        <div class="full" style="margin-top: 16px;">
+            <label for="n-episodes">Training Episodes</label>
+            <div class="slider-row">
+                <input type="range" id="n-episodes" min="100" max="50000"
+                       step="100" value="1000">
+                <span class="slider-value" id="n-episodes-val">1000</span>
+            </div>
+        </div>
+
+        <div class="full" style="margin-top: 12px;">
+            <label for="max-steps">Max Steps per Episode</label>
+            <div class="slider-row">
+                <input type="range" id="max-steps" min="100" max="500"
+                       step="50" value="500">
+                <span class="slider-value" id="max-steps-val">500</span>
+            </div>
+        </div>
+
+        <div class="full" style="margin-top: 12px;">
+            <label>Reward Shaping</label>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <label class="toggle">
+                    <input type="checkbox" id="reward-mode">
+                    <span class="slider"></span>
+                </label>
+                <span style="font-size: 13px; color: var(--text-secondary);">
+                    Manhattan Potential
+                </span>
+            </div>
+        </div>
+
+        <div style="margin-top: 20px;">
+            <button class="btn btn-primary" id="train-btn" onclick="startTraining()">
+                Start Training
+            </button>
+            <button class="btn btn-danger" id="stop-btn" onclick="stopTraining()"
+                    style="display: none;">
+                Stop
+            </button>
+        </div>
+    </div>
+
+    <!-- Right: charts + results -->
+    <div>
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <h2 style="margin: 0;">Training Progress</h2>
+                    <span id="device-label" style="display: none; font-size: 12px; font-weight: 600;
+                          padding: 2px 8px; border-radius: 10px; background: rgba(88,166,255,0.15);
+                          color: #58a6ff;"></span>
+                </div>
+                <span id="progress-text" style="font-size: 13px; color: var(--text-secondary);">
+                    Idle
+                </span>
+            </div>
+            <div class="progress-bar" style="margin-bottom: 16px;">
+                <div class="fill" id="progress-fill" style="width: 0%;"></div>
+            </div>
+            <div class="chart-container">
+                <canvas id="reward-chart"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Epsilon Decay</h2>
+            <div class="chart-container" style="height: 200px;">
+                <canvas id="epsilon-chart"></canvas>
+            </div>
+        </div>
+
+        <div id="summary-section" style="display: none;">
+            <div class="card">
+                <h2>Summary</h2>
+                <div class="metrics-grid" id="metrics-grid">
+                    <!-- Populated by JS -->
+                </div>
+                <div style="display: flex; gap: 12px; margin-top: 16px;">
+                    <button class="btn btn-secondary" onclick="saveModel()">Save Model</button>
+                    <button class="btn btn-secondary" onclick="watchPlayback()">Watch Playback</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=3"></script>
+{% endblock %}

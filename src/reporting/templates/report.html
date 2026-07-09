@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapport — {{ algo_label }}</title>
+<script>{{ chartjs_source | safe }}</script>
+<style>
+:root {
+  --page:#0d0d0d; --surface:#1a1a19; --ink:#ffffff; --ink-2:#c3c2b7;
+  --muted:#898781; --grid:#2c2c2a; --baseline:#383835;
+  --border:rgba(255,255,255,0.10);
+  --s-blue:#3987e5; --s-aqua:#199e70; --s-yellow:#c98500; --s-green:#008300; --s-violet:#9085e9;
+}
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0;
+       color: var(--ink-2); background: var(--page); line-height: 1.5; }
+.container { max-width: 1020px; margin: 0 auto; padding: 32px 20px 56px; }
+header h1 { margin: 0 0 6px; font-size: 1.7rem; color: var(--ink); letter-spacing: -0.01em; }
+header .meta { color: var(--muted); margin: 0 0 28px; font-size: 0.95rem; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
+.kpi-tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+            padding: 16px 18px; }
+.kpi-tile .value { font-size: 1.7rem; font-weight: 650; color: var(--ink); }
+.kpi-tile .label { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+        padding: 22px; margin-bottom: 20px; }
+.card h2 { margin: 0 0 14px; font-size: 1.12rem; color: var(--ink); }
+.card h3 { margin: 18px 0 8px; font-size: 0.95rem; color: var(--ink-2); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); }
+th { color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+code.cmd { display: block; background: #0d0d0d; border: 1px solid var(--grid); color: #e6edf3;
+           padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 0.84rem; }
+.controls { margin-bottom: 10px; color: var(--muted); font-size: 0.9rem; }
+.controls select { margin-left: 6px; background: var(--page); color: var(--ink-2);
+                   border: 1px solid var(--baseline); border-radius: 6px; padding: 3px 8px; }
+.note { color: var(--muted); font-size: 0.84rem; margin-top: 10px; }
+.empty { color: var(--muted); font-style: italic; }
+canvas { max-width: 100%; }
+figure { margin: 14px 0 0; }
+figure img { display: block; width: 100%; background: #fcfcfb; border: 1px solid var(--border);
+             border-radius: 8px; padding: 8px; }
+figure figcaption { color: var(--muted); font-size: 0.82rem; margin-top: 6px; }
+.fig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.annex-sep { display: flex; align-items: center; gap: 12px; margin: 34px 0 18px;
+             color: var(--muted); font-size: 0.85rem; text-transform: uppercase;
+             letter-spacing: 0.08em; }
+.annex-sep::before, .annex-sep::after { content: ""; flex: 1; height: 1px; background: var(--grid); }
+footer { color: var(--muted); font-size: 0.85rem; text-align: center; margin-top: 36px; }
+@media (max-width: 860px) { .kpis { grid-template-columns: repeat(2, 1fr); }
+                            .fig-grid, .gallery { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+  <h1>Rapport d'entraînement — {{ algo_label }}</h1>
+  <p class="meta">Généré le {{ generated_at }} · mode <strong>{{ config.mode }}</strong> · T-AIA-902 (PAR_12)</p>
+</header>
+
+<div class="kpis">
+  {% for tile in kpi_tiles %}
+  <div class="kpi-tile"><div class="value">{{ tile.value }}</div><div class="label">{{ tile.label }}</div></div>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <h2>Configuration</h2>
+  <table>
+    <tbody>
+    {% for row in hyperparam_rows %}
+      <tr><th>{{ row.label }}</th><td>{{ row.value }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="note">Commande de reproduction :</p>
+  <code class="cmd">{{ repro_command }}</code>
+</div>
+
+<div class="card">
+  <h2>Métriques</h2>
+  <table>
+    <thead><tr><th></th><th class="num">Entraînement</th><th class="num">Évaluation</th></tr></thead>
+    <tbody>
+    {% for row in metrics_rows %}
+      <tr><th>{{ row.label }}</th><td class="num">{{ row.train }}</td><td class="num">{{ row.eval }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Convergence — récompense par épisode (entraînement)</h2>
+  {% if data.train.rewards.y %}
+  <div class="controls">Fenêtre de lissage :
+    <select id="smoothing-select">
+      {% for w in data.smoothing.options %}
+      <option value="{{ w }}"{% if w == data.smoothing.default %} selected{% endif %}>{{ w }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <canvas id="chart-convergence" height="120"></canvas>
+  {% if data.train.rewards.total > data.train.rewards.y | length %}
+  <p class="note">Série sous-échantillonnée : {{ data.train.rewards.y | length }} points affichés
+    sur {{ data.train.rewards.total }} épisodes (le lissage s'applique aux points affichés).</p>
+  {% endif %}
+  {% else %}
+  <p class="empty">Aucune donnée d'entraînement.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Steps par épisode (entraînement)</h2>
+  {% if data.train.steps.y %}
+  <canvas id="chart-steps" height="120"></canvas>
+  {% else %}
+  <p class="empty">Aucune donnée d'entraînement.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Distribution des récompenses (évaluation)</h2>
+  {% if data.evalHist.counts %}
+  <canvas id="chart-eval-hist" height="120"></canvas>
+  {% else %}
+  <p class="empty">Aucune donnée d'évaluation.</p>
+  {% endif %}
+</div>
+
+{% if annex %}
+<div class="annex-sep">Annexe — benchmarks du projet (results/)</div>
+
+{% if annex.bench_rows %}
+<div class="card" id="annex-benchmark">
+  <h2>Benchmark — comparaison des algorithmes</h2>
+  <table>
+    <thead><tr><th>Algorithme</th><th class="num">Reward moy.</th><th class="num">Reward méd.</th>
+      <th class="num">Steps moy.</th><th class="num">Réussite</th><th class="num">Train (s)</th></tr></thead>
+    <tbody>
+    {% for r in annex.bench_rows %}
+      <tr><th>{{ r.algo }}</th><td class="num">{{ r.reward }}</td><td class="num">{{ r.median }}</td>
+        <td class="num">{{ r.steps }}</td><td class="num">{{ r.success }}</td><td class="num">{{ r.wall }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <h3>Récompense moyenne (évaluation)</h3>
+  <canvas id="chart-bench-reward" height="110"></canvas>
+  <h3>Steps moyens (évaluation)</h3>
+  <canvas id="chart-bench-steps" height="110"></canvas>
+  <h3>Taux de réussite (%)</h3>
+  <canvas id="chart-bench-success" height="110"></canvas>
+  {% if annex.convergence_png or annex.distribution_png %}
+  <div class="fig-grid">
+    {% if annex.convergence_png %}
+    <figure><img src="data:image/png;base64,{{ annex.convergence_png }}" alt="Courbes de convergence par algorithme">
+      <figcaption>Convergence (moyenne glissante) — benchmark complet</figcaption></figure>
+    {% endif %}
+    {% if annex.distribution_png %}
+    <figure><img src="data:image/png;base64,{{ annex.distribution_png }}" alt="Distribution des récompenses par algorithme">
+      <figcaption>Distribution des récompenses (évaluation)</figcaption></figure>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if annex.sweep_png %}
+  <figure><img src="data:image/png;base64,{{ annex.sweep_png }}" alt="Sensibilité à epsilon decay">
+    <figcaption>Sensibilité à <code>epsilon_decay</code> (Q-Learning)</figcaption></figure>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if annex.grid_rows or annex.grid_png %}
+<div class="card" id="annex-grid">
+  <h2>Grid search α × γ (Q-Learning)</h2>
+  {% if annex.grid_rows %}
+  <table>
+    <thead><tr><th class="num">α</th><th class="num">γ</th><th class="num">Reward moy.</th>
+      <th class="num">Steps moy.</th><th class="num">Réussite</th></tr></thead>
+    <tbody>
+    {% for g in annex.grid_rows %}
+      <tr><td class="num">{{ g.alpha }}</td><td class="num">{{ g.gamma }}</td><td class="num">{{ g.reward }}</td>
+        <td class="num">{{ g.steps }}</td><td class="num">{{ g.success }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if annex.grid_png %}
+  <figure><img src="data:image/png;base64,{{ annex.grid_png }}" alt="Heatmap grid search alpha gamma">
+    <figcaption>Heatmap reward moyen par (α, γ)</figcaption></figure>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if annex.shaping_rows or annex.shaping_png %}
+<div class="card" id="annex-shaping">
+  <h2>Reward shaping — default vs Manhattan</h2>
+  {% if annex.shaping_rows %}
+  <table>
+    <thead><tr><th>Variante</th><th class="num">Reward moy.</th><th class="num">Reward méd.</th>
+      <th class="num">Steps moy.</th><th class="num">Réussite</th></tr></thead>
+    <tbody>
+    {% for s in annex.shaping_rows %}
+      <tr><th>{{ s.name }}</th><td class="num">{{ s.reward }}</td><td class="num">{{ s.median }}</td>
+        <td class="num">{{ s.steps }}</td><td class="num">{{ s.success }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if annex.shaping_png %}
+  <figure><img src="data:image/png;base64,{{ annex.shaping_png }}" alt="Convergence reward shaping">
+    <figcaption>Convergence default vs shaped</figcaption></figure>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if annex.multi_rows or annex.multi_png %}
+<div class="card" id="annex-multi">
+  <h2>Extension bonus — environnement 2 passagers (57 600 états)</h2>
+  {% if annex.multi_rows %}
+  <table>
+    <thead><tr><th>Agent</th><th class="num">Reward moy.</th><th class="num">Reward méd.</th>
+      <th class="num">Steps moy.</th><th class="num">Réussite</th></tr></thead>
+    <tbody>
+    {% for m in annex.multi_rows %}
+      <tr><th>{{ m.name }}</th><td class="num">{{ m.reward }}</td><td class="num">{{ m.median }}</td>
+        <td class="num">{{ m.steps }}</td><td class="num">{{ m.success }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if annex.multi_png %}
+  <figure><img src="data:image/png;base64,{{ annex.multi_png }}" alt="Convergence environnement multi-passagers">
+    <figcaption>Convergence sur TaxiMultiEnv</figcaption></figure>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if annex.qtables %}
+<div class="card" id="annex-qtables">
+  <h2>Heatmaps des Q-tables</h2>
+  <div class="gallery">
+    {% for q in annex.qtables %}
+    <figure><img src="data:image/png;base64,{{ q.b64 }}" alt="Q-table {{ q.name }}">
+      <figcaption>{{ q.name }}</figcaption></figure>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endif %}
+
+<footer>T-AIA-902 — Taxi Driver · Groupe PAR_12 · Epitech MSc Pro 2026</footer>
+</div>
+
+<script>
+const DATA = {{ data | tojson }};
+
+Chart.defaults.color = "#c3c2b7";
+Chart.defaults.borderColor = "#2c2c2a";
+Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+function movingAverage(values, window) {
+  if (window <= 1) return values.slice();
+  const out = [];
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i];
+    if (i >= window) sum -= values[i - window];
+    out.push(i >= window - 1 ? sum / window : null);
+  }
+  return out;
+}
+
+const charts = {};
+
+function lineChart(canvasId, series, label, color, windowSize) {
+  const ctx = document.getElementById(canvasId);
+  if (!ctx || !series.y.length) return null;
+  return new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: series.x,
+      datasets: [
+        { label: label + " (brut)", data: series.y, borderColor: color + "33",
+          backgroundColor: "transparent", borderWidth: 1, pointRadius: 0 },
+        { label: label + " (lissé, fenêtre " + windowSize + ")",
+          data: movingAverage(series.y, windowSize),
+          borderColor: color, backgroundColor: "transparent", borderWidth: 2, pointRadius: 0 },
+      ],
+    },
+    options: {
+      animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { position: "bottom" } },
+      scales: { x: { title: { display: true, text: "Épisode" }, ticks: { maxTicksLimit: 12 } } },
+    },
+  });
+}
+
+const defaultWindow = DATA.smoothing.default;
+charts.convergence = lineChart("chart-convergence", DATA.train.rewards, "Récompense", "#3987e5", defaultWindow);
+charts.steps = lineChart("chart-steps", DATA.train.steps, "Steps", "#9085e9", defaultWindow);
+
+const histCtx = document.getElementById("chart-eval-hist");
+if (histCtx && DATA.evalHist.counts.length) {
+  charts.hist = new Chart(histCtx, {
+    type: "bar",
+    data: {
+      labels: DATA.evalHist.labels,
+      datasets: [{ label: "Épisodes", data: DATA.evalHist.counts,
+                   backgroundColor: "#199e70aa", borderColor: "#199e70",
+                   borderWidth: 1, borderRadius: 4 }],
+    },
+    options: {
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { title: { display: true, text: "Récompense totale" }, ticks: { maxTicksLimit: 10 },
+             grid: { display: false } },
+        y: { title: { display: true, text: "Nombre d'épisodes" } },
+      },
+    },
+  });
+}
+
+const select = document.getElementById("smoothing-select");
+if (select) {
+  select.addEventListener("change", () => {
+    const w = parseInt(select.value, 10);
+    [["convergence", DATA.train.rewards, "Récompense"],
+     ["steps", DATA.train.steps, "Steps"]].forEach(([key, series, label]) => {
+      const chart = charts[key];
+      if (!chart) return;
+      chart.data.datasets[1].data = movingAverage(series.y, w);
+      chart.data.datasets[1].label = label + " (lissé, fenêtre " + w + ")";
+      chart.update();
+    });
+  });
+}
+
+if (DATA.annexBench) {
+  const PALETTE = ["#3987e5", "#199e70", "#c98500", "#008300", "#9085e9"];
+  const colors = DATA.annexBench.labels.map((_, i) => PALETTE[i % PALETTE.length]);
+  const benchBar = (canvasId, values, yTitle) => {
+    const ctx = document.getElementById(canvasId);
+    if (!ctx) return;
+    new Chart(ctx, {
+      type: "bar",
+      data: { labels: DATA.annexBench.labels,
+              datasets: [{ data: values, backgroundColor: colors,
+                           borderRadius: 4, maxBarThickness: 56 }] },
+      options: {
+        animation: false,
+        plugins: { legend: { display: false } },
+        scales: { x: { grid: { display: false } },
+                  y: { title: { display: true, text: yTitle } } },
+      },
+    });
+  };
+  benchBar("chart-bench-reward", DATA.annexBench.reward, "Récompense moyenne");
+  benchBar("chart-bench-steps", DATA.annexBench.steps, "Steps moyens");
+  benchBar("chart-bench-success", DATA.annexBench.success, "Réussite (%)");
+}
+</script>
+</body>
+</html>
