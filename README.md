@@ -268,3 +268,15 @@ Voir [`AGENTS.md`](./AGENTS.md) pour le détail technique de chaque agent.
 ## Équipe
 
 Projet réalisé par le groupe **PAR_12** — Epitech MSc Pro, promotion 2026.
+
+---
+
+## Ma contribution (Zeyu HOU)
+
+Projet d'équipe Epitech (mai – juillet 2026). Mes commits portent sur :
+
+- **Algorithmes** : agent Deep Q-Learning (DQN, avec support GPU), SARSA et Monte Carlo, en plus du Q-Learning.
+- **Benchmarking** : module de comparaison des algorithmes (récompense, taux de succès, temps d'entraînement), grid search sur alpha / gamma, reward shaping.
+- **Environnement** : variante à 2 passagers et tests unitaires de l'environnement.
+- **Visualisation** : affichage des épisodes (pygame / ANSI), mode à durée limitée, visualiseur de résultats.
+- **Rapport** : rédaction du rapport et du README (démarche d'optimisation, tableau de conformité au sujet).
